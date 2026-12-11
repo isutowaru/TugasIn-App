@@ -1,0 +1,57 @@
+name: Development Task
+description: Task implementasi yang diturunkan dari modul/spec TugasInn
+title: "[MOD-XX][TASK-YY] "
+labels: ["type: feature"]
+body:
+  - type: input
+    id: task_id
+    attributes:
+      label: Task ID
+      placeholder: MOD-02-TASK-01
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Modul
+      placeholder: MOD-02 — Task Management
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Referensi spec
+      placeholder: docs/modules/MOD-02-task-management/spec.md
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Tujuan
+      description: Apa hasil yang harus dicapai?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Daftar kondisi yang harus terpenuhi agar task diterima.
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: Rencana Pengujian
+      description: Cara membuktikan implementasi berhasil.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Catatan / Batasan
+      description: Hal yang tidak boleh diubah atau dikerjakan di luar scope.
+    validations:
+      required: false
