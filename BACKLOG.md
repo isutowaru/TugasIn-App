@@ -4,6 +4,7 @@
 - **Sumber:** `PRD.md` dan audit source code repository.
 - **Format ID:** `MOD-XX-TASK-YY`.
 - **Aturan:** Satu task menjadi satu GitHub Issue. Jangan memulai implementasi sebelum spec modul disetujui.
+- **Jumlah task resmi:** 31 (27 task lama + 4 task MOD-09).
 
 ## Prioritas
 
@@ -23,6 +24,7 @@
 | MOD-06 | Profile & Offline Auth Experience | Profil, pengaturan, kejelasan alur demo | P1 |
 | MOD-07 | UI/UX Consistency | Konsistensi tampilan dan aksesibilitas dasar | P1 |
 | MOD-08 | Testing & Documentation | QA, regresi, dokumentasi | P0 |
+| MOD-09 | Focus Mode & Group Accountability | Sesi fokus lokal dan akuntabilitas kelompok manual/local-first | P1 |
 
 ## Daftar Task
 
@@ -95,6 +97,15 @@ Semua Issue di bawah dibuat setelah spec modul disetujui. Gunakan judul Issue ya
 | MOD-08-TASK-02 | `[MOD-08][TASK-02] Lakukan pengujian regresi alur utama` | P0 | Hasil uji dicatat; bug kritis diperbaiki atau dibuat Issue terpisah. |
 | MOD-08-TASK-03 | `[MOD-08][TASK-03] Perbarui README dan panduan penggunaan TugasInn` | P1 | Instalasi, menjalankan aplikasi, fitur, batasan offline, dan cara kontribusi didokumentasikan. |
 
+### MOD-09 — Focus Mode & Group Accountability
+
+| Task ID | Judul GitHub Issue | Prioritas | Acceptance Criteria ringkas |
+|---|---|---|---|
+| MOD-09-TASK-01 | `[MOD-09][TASK-01] Tetapkan perilaku Focus Mode dan akuntabilitas kelompok lokal` | P0 | Batasan local-first disepakati; alur fokus dan akuntabilitas manual dijelaskan; fitur server/real-time ditolak. |
+| MOD-09-TASK-02 | `[MOD-09][TASK-02] Implementasikan sesi Focus Mode untuk tugas terpilih` | P0 | Pengguna memilih tugas; sesi dapat dimulai, dijeda, dilanjutkan, dan diselesaikan; waktu tampil konsisten. |
+| MOD-09-TASK-03 | `[MOD-09][TASK-03] Simpan riwayat dan ringkasan sesi fokus lokal` | P1 | Sesi selesai disimpan lokal; riwayat dapat dibaca; kegagalan penyimpanan ditangani tanpa crash. |
+| MOD-09-TASK-04 | `[MOD-09][TASK-04] Tambahkan ringkasan akuntabilitas kelompok lokal` | P1 | Nama kelompok dan anggota dapat dikelola lokal; status disunting manual; ringkasan tidak mengklaim sinkronisasi. |
+
 ## Urutan Implementasi yang Disarankan
 
 1. Persetujuan PRD dan seluruh spec yang akan dikerjakan.
@@ -104,6 +115,7 @@ Semua Issue di bawah dibuat setelah spec modul disetujui. Gunakan judul Issue ya
 5. MOD-05: dashboard dan progres.
 6. MOD-06 dan MOD-07: profil, alur offline, UI/UX.
 7. MOD-08: pengujian regresi dan dokumentasi final.
+8. MOD-09: tetapkan batasan, lalu implementasikan Focus Mode dan akuntabilitas lokal.
 
 ## Catatan Pembuatan GitHub Issues
 

@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD)
 ## TugasInn — Aplikasi To-Do List dan Produktivitas Pribadi
 
-- **Versi dokumen:** 1.0 (draft untuk persetujuan tim)
+- **Versi dokumen:** 1.1 (draft untuk persetujuan tim)
 - **Status:** Draft — belum disetujui
 - **Basis analisis:** Source code `TugasIn-App-main.zip` yang diberikan tim
 - **Keputusan tim:** Penyimpanan data lokal; cakupan pengembangan berupa penyempurnaan aplikasi yang sudah ada.
@@ -28,6 +28,7 @@ Berdasarkan source code saat ini, data tugas dikelola menggunakan React Context 
 4. Menampilkan ringkasan jumlah dan progres penyelesaian tugas.
 5. Mempertahankan data tugas dan preferensi lokal setelah aplikasi ditutup dan dibuka kembali.
 6. Menyediakan alur penggunaan yang konsisten, tervalidasi, dan dapat diuji.
+7. Mendukung sesi fokus lokal dan ringkasan akuntabilitas kelompok yang dikelola secara manual tanpa backend.
 
 ## 4. Target Pengguna
 
@@ -81,6 +82,8 @@ Berdasarkan `package.json`, `app.json`, dan source code:
 - Penyempurnaan profil dan pengaturan yang benar-benar didukung aplikasi offline.
 - Memperjelas batasan autentikasi demo/offline agar tidak memberi kesan autentikasi server.
 - Pengujian fungsional dan dokumentasi penggunaan/pengembangan.
+- Focus Mode lokal untuk membantu pengguna mengerjakan satu tugas dalam sesi terukur.
+- Ringkasan akuntabilitas kelompok lokal yang dibuat dan diperbarui secara manual pada satu perangkat.
 
 ### 7.2 Out of Scope
 
@@ -89,6 +92,9 @@ Berdasarkan `package.json`, `app.json`, dan source code:
 - Pengiriman email reset password.
 - Sistem admin, super admin, role-based access control, atau multi-user organisasi.
 - Kolaborasi tugas antar pengguna.
+- Sinkronisasi status kelompok antar perangkat atau pengguna.
+- Kolaborasi real-time, server kelompok, atau akun anggota kelompok.
+- Timer fokus yang bergantung pada backend atau sinkronisasi cloud.
 - Notifikasi push berbasis server.
 - Fitur berbayar, analitik eksternal, dan integrasi kalender pihak ketiga.
 
@@ -126,6 +132,9 @@ Selama aplikasi tidak memiliki backend, halaman login/register/forgot password h
 ### FR-10 — Kualitas dan Stabilitas
 Alur utama harus dapat diuji, navigasi tidak menghasilkan rute buntu, dan kesalahan input maupun penyimpanan ditangani dengan pesan yang sesuai.
 
+### FR-11 — Focus Mode dan Akuntabilitas Kelompok Lokal
+Pengguna dapat memulai sesi fokus untuk satu tugas, mengontrol waktu sesi, dan menyimpan hasil sesi pada perangkat. Pengguna dapat membuat ringkasan akuntabilitas kelompok secara manual dari data lokal, tanpa mengklaim bahwa status anggota tersinkronisasi atau terlihat oleh anggota lain secara real-time.
+
 ## 9. Kebutuhan Non-Fungsional
 
 - **NFR-01 Usability:** label, tombol, dan pesan menggunakan bahasa yang konsisten dan mudah dipahami.
@@ -135,6 +144,7 @@ Alur utama harus dapat diuji, navigasi tidak menghasilkan rute buntu, dan kesala
 - **NFR-05 Compatibility:** implementasi mengikuti kompatibilitas Expo SDK dan React Native yang digunakan proyek.
 - **NFR-06 Maintainability:** logika penyimpanan dan pengelolaan state dipisahkan secara wajar dari komponen tampilan.
 - **NFR-07 Privacy:** data tugas disimpan pada perangkat; dokumentasi menjelaskan bahwa penghapusan data aplikasi atau perangkat dapat menghilangkan data lokal.
+- **NFR-08 Local-first accountability:** data sesi fokus dan ringkasan kelompok disimpan lokal; status kelompok tidak boleh digambarkan sebagai sinkronisasi antar pengguna.
 
 ## 10. Aturan Bisnis
 
@@ -147,6 +157,8 @@ Alur utama harus dapat diuji, navigasi tidak menghasilkan rute buntu, dan kesala
 7. Tugas Completed tidak dihitung sebagai tugas belum selesai.
 8. Persentase selesai = (jumlah tugas Completed / total tugas) × 100; jika tidak ada tugas, persentase adalah 0%.
 9. Data aplikasi versi lingkup ini bersifat lokal pada perangkat dan tidak disinkronkan ke server.
+10. Focus Mode hanya dapat mengukur sesi yang dijalankan pada perangkat pengguna dan tidak boleh mengirim waktu atau status ke server.
+11. Akuntabilitas kelompok bersifat manual/local-first; anggota tidak dianggap otomatis terhubung atau tersinkronisasi.
 
 ## 11. Kriteria Keberhasilan Produk
 
@@ -157,6 +169,8 @@ Alur utama harus dapat diuji, navigasi tidak menghasilkan rute buntu, dan kesala
 - Dashboard menghitung statistik secara akurat.
 - Profil dan tombol pengaturan tidak lagi menampilkan aksi placeholder yang menyesatkan.
 - Alur demo autentikasi menjelaskan keterbatasan sistem offline.
+- Focus Mode dapat memulai, menjeda, melanjutkan, dan menyelesaikan sesi untuk tugas yang dipilih.
+- Ringkasan sesi fokus dan akuntabilitas kelompok lokal dapat ditinjau tanpa klaim sinkronisasi server.
 - Pengujian fitur utama selesai dan hasilnya didokumentasikan.
 
 ## 12. Asumsi, Risiko, dan Keputusan Terbuka
@@ -176,6 +190,7 @@ Alur utama harus dapat diuji, navigasi tidak menghasilkan rute buntu, dan kesala
 - Apakah halaman login/register tetap dipertahankan sebagai simulasi demo atau disederhanakan menjadi profil lokal tanpa autentikasi.
 - Field profil apa saja yang boleh diedit.
 - Apakah pengguna perlu fitur ekspor/impor cadangan lokal (belum termasuk lingkup awal).
+- Apakah ringkasan akuntabilitas kelompok akan dibagikan sebagai teks/berkas atau hanya ditampilkan pada perangkat.
 
 ## 13. Definisi Selesai (Definition of Done)
 
