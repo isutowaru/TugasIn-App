@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Card, Heading, Page } from '../../components/UI';
 import TaskForm from '../../components/TaskForm';
@@ -10,7 +11,19 @@ export default function AddTask() {
     <Page>
       <Heading title="Tambah Tugas" subtitle="Catat hal penting yang perlu diselesaikan" />
       <Card style={{ padding: 18 }}>
-        <TaskForm submitLabel="Simpan tugas" onSubmit={(task) => { addTask(task); router.back(); }} />
+        <TaskForm
+          submitLabel="Simpan tugas"
+          onSubmit={async (task) => {
+            const savedTask = await addTask(task);
+            if (!savedTask) {
+              Alert.alert('Gagal menyimpan tugas', 'Tugas belum disimpan. Silakan coba lagi.');
+              return false;
+            }
+
+            router.back();
+            return true;
+          }}
+        />
       </Card>
     </Page>
   );

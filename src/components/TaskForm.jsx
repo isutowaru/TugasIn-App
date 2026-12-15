@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Button, Chip, Field, Label } from './UI';
 import { C, categories, priorities, statuses } from '../constants/theme';
@@ -13,11 +13,32 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
   const [category, setCategory] = useState(initial?.category || categories[0]);
   const [priority, setPriority] = useState(initial?.priority || 'Medium');
   const [status, setStatus] = useState(initial?.status || 'To Do');
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
-  const submit = () => {
+  const submit = async () => {
+    if (submittingRef.current) return;
     if (!title.trim()) return Alert.alert('Judul diperlukan', 'Isi judul tugas terlebih dahulu.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || Number.isNaN(new Date(`${deadline}T00:00:00`).getTime())) return Alert.alert('Tanggal tidak valid', 'Gunakan tanggal valid dengan format YYYY-MM-DD.');
-    onSubmit({ title: title.trim(), description: description.trim(), deadline, category, priority, status });
+
+    submittingRef.current = true;
+    setSubmitting(true);
+
+    try {
+      await onSubmit({
+        title: title.trim(),
+        description: description.trim(),
+        deadline,
+        category,
+        priority,
+        status,
+      });
+    } catch {
+      Alert.alert('Gagal menyimpan tugas', 'Terjadi kesalahan saat menyimpan tugas. Silakan coba lagi.');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
   const choices = (label, values, selected, setValue, tints) => (
     <View style={{ marginBottom: 21 }}>
@@ -36,7 +57,7 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
       {choices('Kategori', categories, category, setCategory)}
       {choices('Prioritas', priorities, priority, setPriority, priorityTints)}
       {choices('Status', statuses, status, setStatus, statusTints)}
-      <Button title={submitLabel} icon="checkmark" onPress={submit} style={{ marginTop: 2 }} />
+      <Button title={submitLabel} icon="checkmark" onPress={submitting ? undefined : submit} style={{ marginTop: 2 }} />
     </View>
   );
 }
