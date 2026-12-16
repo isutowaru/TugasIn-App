@@ -14,11 +14,17 @@ export default function Tasks() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [category, setCategory] = useState(params.category || '');
+  const normalizedSearch = search.trim().toLowerCase();
+  const resetFilters = () => {
+    setFilter('All');
+    setCategory('');
+    setSearch('');
+  };
   const list = useMemo(() => tasks.filter((task) =>
     (filter === 'All' || task.status === filter) &&
     (!category || task.category === category) &&
-    task.title.toLowerCase().includes(search.toLowerCase())
-  ), [tasks, filter, category, search]);
+    task.title.toLowerCase().includes(normalizedSearch)
+  ), [tasks, filter, category, normalizedSearch]);
 
   return (
     <Page>
@@ -38,6 +44,7 @@ export default function Tasks() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 19 }}>
         <Chip label="Semua kategori" active={!category} onPress={() => setCategory('')} />
         {categories.map((value) => <Chip key={value} label={value} active={category === value} onPress={() => setCategory(category === value ? '' : value)} />)}
+        <Chip label="Reset Filter" active={false} onPress={resetFilters} />
       </View>
       {list.map((task) => <TaskCard key={task.id} task={task} onPress={() => router.push(`/task/${task.id}`)} />)}
       {list.length === 0 ? (
