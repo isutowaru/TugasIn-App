@@ -12,9 +12,21 @@ export default function TaskDetail() {
   const { tasks, deleteTask } = useTasks();
   const task = tasks.find((item) => item.id === id);
   if (!task) return <Page><Heading title="Tugas tidak ditemukan" /><Button title="Kembali" icon="arrow-back" onPress={() => router.back()} /></Page>;
-  const remove = () => Alert.alert('Hapus tugas?', `“${task.title}” akan dihapus.`, [
+  const remove = () => Alert.alert('Hapus tugas?', `"${task.title}" akan dihapus.`, [
     { text: 'Batal', style: 'cancel' },
-    { text: 'Hapus', style: 'destructive', onPress: () => { deleteTask(task.id); router.replace('/(tabs)/tasks'); } },
+    {
+      text: 'Hapus',
+      style: 'destructive',
+      onPress: async () => {
+        const deleted = await deleteTask(task.id);
+        if (!deleted) {
+          Alert.alert('Gagal menghapus tugas', 'Tugas belum dihapus. Silakan coba lagi.');
+          return;
+        }
+
+        router.replace('/(tabs)/tasks');
+      },
+    },
   ]);
   const item = (icon, label, value, last = false) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: last ? 0 : 1, borderColor: C.border }}>
