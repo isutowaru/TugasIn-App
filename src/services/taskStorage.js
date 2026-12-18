@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { initialTasks } from '../constants/dummyData';
 import { categories, priorities, statuses } from '../constants/theme';
+import { isValidCalendarDate } from '../utils/date';
 
 const DATABASE_NAME = 'tugasin.db';
 const SCHEMA_VERSION = 1;
@@ -29,19 +30,6 @@ function createStorageError(operation, error) {
 
 function createTaskId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function isValidDeadline(deadline) {
-  if (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
-    return false;
-  }
-
-  const [year, month, day] = deadline.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return date.getUTCFullYear() === year
-    && date.getUTCMonth() === month - 1
-    && date.getUTCDate() === day;
 }
 
 function normalizeTask(task, { generateId = true } = {}) {
@@ -81,7 +69,7 @@ function normalizeTask(task, { generateId = true } = {}) {
     }
   }
 
-  if (!isValidDeadline(normalized.deadline)) {
+  if (!isValidCalendarDate(normalized.deadline)) {
     throw new TaskStorageError('Task deadline must be a valid YYYY-MM-DD date.');
   }
   if (!ALLOWED_CATEGORIES.has(normalized.category)) {
@@ -334,6 +322,10 @@ export async function updateTask(id, changes) {
     }
     if (changeKeys.length === 0) {
       throw new TaskStorageError('At least one task field must be updated.');
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, 'deadline')
+      && !isValidCalendarDate(changes.deadline)) {
+      throw new TaskStorageError('Task deadline must be a valid YYYY-MM-DD date.');
     }
 
     const db = await getDatabase();

@@ -2,13 +2,14 @@ import React, { useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Button, Chip, Field, Label } from './UI';
 import { C, categories, defaultPriority, priorities, priorityColors, statuses } from '../constants/theme';
+import { getLocalDateKey, isValidCalendarDate } from '../utils/date';
 
 const statusTints = { 'To Do': C.warning, 'In Progress': C.primary, Completed: C.success };
 
 export default function TaskForm({ initial, submitLabel, onSubmit }) {
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
-  const [deadline, setDeadline] = useState(initial?.deadline || new Date().toISOString().slice(0, 10));
+  const [deadline, setDeadline] = useState(initial?.deadline || getLocalDateKey());
   const [category, setCategory] = useState(initial?.category || categories[0]);
   const [priority, setPriority] = useState(initial?.priority || defaultPriority);
   const [status, setStatus] = useState(initial?.status || 'To Do');
@@ -18,7 +19,8 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
   const submit = async () => {
     if (submittingRef.current) return;
     if (!title.trim()) return Alert.alert('Judul diperlukan', 'Isi judul tugas terlebih dahulu.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || Number.isNaN(new Date(`${deadline}T00:00:00`).getTime())) return Alert.alert('Tanggal tidak valid', 'Gunakan tanggal valid dengan format YYYY-MM-DD.');
+    if (typeof deadline !== 'string' || !deadline.trim()) return Alert.alert('Deadline diperlukan', 'Isi tanggal deadline tugas terlebih dahulu.');
+    if (!isValidCalendarDate(deadline)) return Alert.alert('Tanggal tidak valid', 'Gunakan tanggal kalender valid dengan format YYYY-MM-DD.');
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -52,7 +54,7 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
     <View>
       <Field label="Judul tugas" value={title} onChangeText={setTitle} placeholder="Contoh: Review materi UTS" />
       <Field label="Deskripsi" value={description} onChangeText={setDescription} placeholder="Tambahkan detail tugas..." multiline />
-      <Field label="Deadline (YYYY-MM-DD)" value={deadline} onChangeText={setDeadline} placeholder="2026-11-02" />
+      <Field label="Deadline (YYYY-MM-DD)" value={deadline} onChangeText={setDeadline} placeholder="2026-11-02" maxLength={10} autoCapitalize="none" />
       {choices('Kategori', categories, category, setCategory)}
       {choices('Prioritas', priorities, priority, setPriority, priorityColors)}
       {choices('Status', statuses, status, setStatus, statusTints)}
