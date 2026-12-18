@@ -1,5 +1,7 @@
+import { getLocalDateKey } from '../utils/date';
+
 const today = new Date();
-const date = (offset) => { const d = new Date(today); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
+const date = (offset) => { const d = new Date(today); d.setDate(d.getDate() + offset); return getLocalDateKey(d); };
 export const initialTasks = [
   { id: '1', title: 'Menyelesaikan UI/UX Project', description: 'Finalisasi prototype aplikasi mobile dan siapkan presentasi untuk kelas.', category: 'Kuliah', deadline: date(0), priority: 'High', status: 'In Progress' },
   { id: '2', title: 'Baca materi basis data', description: 'Pelajari normalisasi database bab 4 dan 5.', category: 'Kuliah', deadline: date(1), priority: 'Medium', status: 'To Do' },

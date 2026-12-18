@@ -6,19 +6,48 @@ import { Button, Card, EmptyState, Heading, Page } from '../../components/UI';
 import TaskCard from '../../components/TaskCard';
 import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
+import {
+  getCalendarMonth,
+  getLocalDateKey,
+  getSelectedDateInMonth,
+  isValidCalendarDate,
+  shiftCalendarMonth,
+} from '../../utils/date';
 
-const keyDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 export default function Calendar() {
   const [month, setMonth] = useState(() => { const date = new Date(); return new Date(date.getFullYear(), date.getMonth(), 1); });
-  const [selected, setSelected] = useState(keyDate(new Date()));
+  const [selected, setSelected] = useState(() => getLocalDateKey(new Date()));
+  const [preferredDay, setPreferredDay] = useState(() => new Date().getDate());
   const { tasks } = useTasks();
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const offset = (first.getDay() + 6) % 7;
-  const days = Array(offset).fill(null).concat(Array.from({ length: count }, (_, index) => index + 1));
-  const selectedTasks = useMemo(() => tasks.filter((task) => task.deadline === selected), [tasks, selected]);
-  const taskDays = new Set(tasks.map((task) => task.deadline));
-  const shift = (amount) => setMonth(new Date(month.getFullYear(), month.getMonth() + amount, 1));
+  const calendarMonth = getCalendarMonth(month.getFullYear(), month.getMonth());
+  const days = calendarMonth?.days ?? [];
+  const selectedTasks = useMemo(
+    () => tasks.filter((task) => typeof task.deadline === 'string' && task.deadline === selected),
+    [tasks, selected]
+  );
+  const taskDays = useMemo(
+    () => new Set(
+      tasks
+        .map((task) => task.deadline)
+        .filter((deadline) => typeof deadline === 'string' && isValidCalendarDate(deadline))
+    ),
+    [tasks]
+  );
+  const shift = (amount) => {
+    const target = shiftCalendarMonth(month.getFullYear(), month.getMonth(), amount);
+    if (!target) return;
+
+    const targetMonth = new Date(target.year, target.monthIndex, 1);
+    const selectedDate = getSelectedDateInMonth(target.year, target.monthIndex, preferredDay);
+    if (!selectedDate) return;
+
+    setMonth(targetMonth);
+    setSelected(selectedDate);
+  };
+  const selectDay = (day) => {
+    setPreferredDay(day);
+    setSelected(getLocalDateKey(new Date(month.getFullYear(), month.getMonth(), day)));
+  };
   const selectedLabel = new Date(`${selected}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' });
 
   return (
@@ -36,11 +65,11 @@ export default function Calendar() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {days.map((day, index) => {
             if (!day) return <View key={`blank-${index}`} style={{ width: `${100 / 7}%`, height: 44 }} />;
-            const dateKey = keyDate(new Date(month.getFullYear(), month.getMonth(), day));
+            const dateKey = getLocalDateKey(new Date(month.getFullYear(), month.getMonth(), day));
             const active = dateKey === selected;
             const hasTasks = taskDays.has(dateKey);
             return (
-              <Pressable key={day} onPress={() => setSelected(dateKey)} style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Pressable key={day} onPress={() => selectDay(day)} style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                 <View style={{ width: 34, height: 34, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? C.primary : 'transparent' }}>
                   <Text style={{ color: active ? C.white : C.text, fontWeight: active ? '800' : '500', fontSize: 13 }}>{day}</Text>
                 </View>
