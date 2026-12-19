@@ -1,18 +1,29 @@
-import React from 'react';
-import { Text, View, Pressable } from 'react-native';
+import React, { useMemo } from 'react';
+import { ActivityIndicator, Text, View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, EmptyState, Heading, Page } from '../../components/UI';
 import TaskCard from '../../components/TaskCard';
 import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
+import { isValidCalendarDate } from '../../utils/date';
 
 export default function Home() {
-  const { tasks, user } = useTasks();
+  const { tasks, user, loading, error } = useTasks();
   const done = tasks.filter((task) => task.status === 'Completed').length;
   const pending = tasks.length - done;
   const percent = tasks.length ? Math.round(done / tasks.length * 100) : 0;
-  const upcoming = tasks.filter((task) => task.status !== 'Completed').sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 3);
+  const upcoming = useMemo(
+    () => tasks
+      .filter((task) =>
+        task.status !== 'Completed'
+        && typeof task.deadline === 'string'
+        && isValidCalendarDate(task.deadline)
+      )
+      .sort((a, b) => a.deadline.localeCompare(b.deadline))
+      .slice(0, 3),
+    [tasks]
+  );
   const now = new Date();
   const greeting = now.getHours() < 11 ? 'Selamat pagi,' : now.getHours() < 15 ? 'Selamat siang,' : now.getHours() < 19 ? 'Selamat sore,' : 'Selamat malam,';
   const date = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -21,6 +32,31 @@ export default function Home() {
     { label: 'Selesai', value: done, icon: 'checkmark-circle-outline', color: C.success },
     { label: 'Belum selesai', value: pending, icon: 'time-outline', color: C.warning },
   ];
+
+  if (loading) {
+    return (
+      <Page>
+        <Heading title="Dashboard" subtitle="Memuat ringkasan tugas" />
+        <View style={{ minHeight: 220, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color={C.primary} />
+          <Text style={{ color: C.muted, fontSize: 13, marginTop: 12 }}>Memuat data tugas...</Text>
+        </View>
+      </Page>
+    );
+  }
+
+  if (error) {
+    return (
+      <Page>
+        <Heading title="Dashboard" subtitle="Ringkasan tugas tidak dapat dimuat" />
+        <EmptyState
+          icon="alert-circle-outline"
+          title="Gagal memuat data"
+          description={error}
+        />
+      </Page>
+    );
+  }
 
   return (
     <Page>
@@ -65,7 +101,17 @@ export default function Home() {
 
       <Heading title="Tugas mendatang" subtitle="Tenggat terdekat yang perlu diperhatikan" right={<Pressable onPress={() => router.push('/(tabs)/tasks')}><Text style={{ color: C.primary, fontSize: 12, fontWeight: '800' }}>Lihat semua</Text></Pressable>} />
       {upcoming.map((task) => <TaskCard key={task.id} task={task} onPress={() => router.push(`/task/${task.id}`)} />)}
-      {upcoming.length === 0 ? <EmptyState icon={tasks.length ? 'checkmark-done-outline' : 'clipboard-outline'} title={tasks.length ? 'Semua tugas selesai!' : 'Belum ada tugas'} description={tasks.length ? 'Keren, kamu sudah menyelesaikan semua tugas. Tambahkan tugas baru saat ada hal penting.' : 'Tambahkan tugas pertamamu dan mulai atur aktivitas dengan lebih terarah.'} /> : null}
+      {upcoming.length === 0 ? (
+        <EmptyState
+          icon={tasks.length === 0 ? 'clipboard-outline' : done === tasks.length ? 'checkmark-done-outline' : 'calendar-outline'}
+          title={tasks.length === 0 ? 'Belum ada tugas' : done === tasks.length ? 'Semua tugas selesai!' : 'Belum ada tugas mendatang'}
+          description={tasks.length === 0
+            ? 'Tambahkan tugas pertamamu dan mulai atur aktivitas dengan lebih terarah.'
+            : done === tasks.length
+              ? 'Keren, kamu sudah menyelesaikan semua tugas.'
+              : 'Tidak ada tugas aktif dengan deadline kalender yang valid.'}
+        />
+      ) : null}
       <Button title="Tambah tugas baru" icon="add" onPress={() => router.push('/task/add')} style={{ marginTop: 8 }} />
     </Page>
   );
