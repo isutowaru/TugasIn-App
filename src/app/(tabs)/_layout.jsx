@@ -30,11 +30,11 @@ export default function TabLayout() {
       tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginTop: 1 },
       tabBarIcon: ({ focused, color }) => <Ionicons name={icons[route.name][focused ? 0 : 1]} size={21} color={color} />,
     })}>
-      <Tabs.Screen name="home" options={{ title: 'Home' }} />
-      <Tabs.Screen name="tasks" options={{ title: 'Tasks' }} />
-      <Tabs.Screen name="calendar" options={{ title: 'Calendar' }} />
-      <Tabs.Screen name="categories" options={{ title: 'Categories' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="home" options={{ title: 'Beranda' }} />
+      <Tabs.Screen name="tasks" options={{ title: 'Tugas' }} />
+      <Tabs.Screen name="calendar" options={{ title: 'Kalender' }} />
+      <Tabs.Screen name="categories" options={{ title: 'Kategori' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profil' }} />
     </Tabs>
   );
 }

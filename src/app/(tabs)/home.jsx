@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ActivityIndicator, Text, View, Pressable } from 'react-native';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, EmptyState, Heading, Page } from '../../components/UI';
@@ -37,10 +37,7 @@ export default function Home() {
     return (
       <Page>
         <Heading title="Dashboard" subtitle="Memuat ringkasan tugas" />
-        <View style={{ minHeight: 220, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={C.primary} />
-          <Text style={{ color: C.muted, fontSize: 13, marginTop: 12 }}>Memuat data tugas...</Text>
-        </View>
+        <EmptyState loading icon="time-outline" title="Memuat data tugas..." description="Mohon tunggu sebentar." />
       </Page>
     );
   }
@@ -74,17 +71,17 @@ export default function Home() {
       <Card style={{ backgroundColor: C.primary, borderColor: C.primary, padding: 20, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View>
-            <Text style={{ color: '#E4E8FF', fontSize: 13, fontWeight: '600' }}>Progress tugas</Text>
+            <Text style={{ color: C.progressText, fontSize: 13, fontWeight: '600' }}>Progress tugas</Text>
             <Text style={{ color: C.white, fontSize: 31, fontWeight: '900', marginTop: 5 }}>{percent}<Text style={{ fontSize: 17 }}>%</Text><Text style={{ fontSize: 13, fontWeight: '500' }}>  selesai</Text></Text>
           </View>
-          <View style={{ width: 54, height: 54, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 54, height: 54, borderRadius: 19, backgroundColor: C.progressIconBg, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="trending-up" size={26} color={C.white} />
           </View>
         </View>
-        <View style={{ height: 8, backgroundColor: '#8294FF', borderRadius: 9, marginTop: 17, overflow: 'hidden' }}>
+        <View style={{ height: 8, backgroundColor: C.progressTrack, borderRadius: 9, marginTop: 17, overflow: 'hidden' }}>
           <View style={{ height: '100%', width: `${percent}%`, backgroundColor: C.white, borderRadius: 9 }} />
         </View>
-        <Text style={{ color: '#E4E8FF', fontSize: 12, marginTop: 9 }}>{done} dari {tasks.length} tugas sudah diselesaikan</Text>
+        <Text style={{ color: C.progressText, fontSize: 12, marginTop: 9 }}>{done} dari {tasks.length} tugas sudah diselesaikan</Text>
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 9, marginTop: 13, marginBottom: 27 }}>
@@ -99,7 +96,7 @@ export default function Home() {
         ))}
       </View>
 
-      <Heading title="Tugas mendatang" subtitle="Tenggat terdekat yang perlu diperhatikan" right={<Pressable onPress={() => router.push('/(tabs)/tasks')}><Text style={{ color: C.primary, fontSize: 12, fontWeight: '800' }}>Lihat semua</Text></Pressable>} />
+      <Heading title="Tugas mendatang" subtitle="Tenggat terdekat yang perlu diperhatikan" right={<Button title="Lihat semua" textButton onPress={() => router.push('/(tabs)/tasks')} />} />
       {upcoming.map((task) => <TaskCard key={task.id} task={task} onPress={() => router.push(`/task/${task.id}`)} />)}
       {upcoming.length === 0 ? (
         <EmptyState

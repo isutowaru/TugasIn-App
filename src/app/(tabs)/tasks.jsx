@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput, View, Pressable } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Chip, EmptyState, Heading, Page } from '../../components/UI';
+import { Button, Chip, EmptyState, Field, Heading, Page } from '../../components/UI';
 import TaskCard from '../../components/TaskCard';
-import { C, categories } from '../../constants/theme';
+import { categories } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
 
 const filters = ['All', 'To Do', 'In Progress', 'Completed'];
 export default function Tasks() {
-  const { tasks } = useTasks();
+  const { tasks, loading, error } = useTasks();
   const params = useLocalSearchParams();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
@@ -26,17 +25,40 @@ export default function Tasks() {
     task.title.toLowerCase().includes(normalizedSearch)
   ), [tasks, filter, category, normalizedSearch]);
 
+  if (loading) {
+    return <Page><Heading title="Daftar Tugas" subtitle="Memuat daftar tugas" /><EmptyState loading title="Memuat data tugas..." description="Mohon tunggu sebentar." /></Page>;
+  }
+
+  if (error) {
+    return <Page><Heading title="Daftar Tugas" subtitle="Daftar tugas tidak dapat dimuat" /><EmptyState icon="alert-circle-outline" title="Gagal memuat data" description={error} /></Page>;
+  }
+
   return (
     <Page>
       <Heading
         title="Daftar Tugas"
         subtitle={`${list.length} tugas untuk kamu`}
-        right={<Pressable onPress={() => router.push('/task/add')} style={{ backgroundColor: C.primary, width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="add" size={25} color={C.white} /></Pressable>}
+        right={<Button title="Tambah" icon="add" accessibilityLabel="Tambah tugas" onPress={() => router.push('/task/add')} style={{ minHeight: 48, paddingHorizontal: 10 }} />}
       />
-      <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 15, paddingHorizontal: 14, borderWidth: 1, borderColor: C.border, marginBottom: 18 }}>
-        <Ionicons name="search-outline" size={19} color={C.muted} />
-        <TextInput value={search} onChangeText={setSearch} placeholder="Cari tugas..." placeholderTextColor={C.muted} style={{ flex: 1, paddingHorizontal: 10, color: C.text, fontSize: 14 }} returnKeyType="search" />
-        {search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><Ionicons name="close-circle" size={18} color={C.muted} /></Pressable> : null}
+      <View accessibilityRole="search" accessibilityLabel="Pencarian tugas">
+        <Field
+          label="Cari tugas"
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Cari berdasarkan judul..."
+          accessibilityLabel="Cari tugas, filter daftar berdasarkan judul"
+          returnKeyType="search"
+          right={search ? (
+            <Button
+              title="Hapus pencarian"
+              accessibilityLabel="Hapus pencarian"
+              icon="close-circle"
+              iconOnly
+              onPress={() => setSearch('')}
+              style={{ minHeight: 48, minWidth: 48, paddingHorizontal: 0 }}
+            />
+          ) : null}
+        />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 14 }} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
         {filters.map((value) => <Chip key={value} label={value === 'All' ? 'Semua status' : value} active={filter === value} onPress={() => setFilter(value)} />)}
@@ -52,7 +74,7 @@ export default function Tasks() {
           icon={tasks.length ? 'search-outline' : 'clipboard-outline'}
           title={tasks.length ? 'Tugas tidak ditemukan' : 'Belum ada tugas'}
           description={tasks.length ? 'Coba ubah kata kunci atau filter yang dipilih.' : 'Catat tugas pertamamu agar semua rencana tersusun rapi.'}
-          action={!tasks.length ? <Pressable onPress={() => router.push('/task/add')} style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="add-circle" size={18} color={C.primary} /><Text style={{ color: C.primary, fontWeight: '800', fontSize: 13 }}>Tambah tugas</Text></Pressable> : null}
+          action={!tasks.length ? <Button title="Tambah tugas" textButton icon="add-circle" onPress={() => router.push('/task/add')} style={{ marginTop: 16 }} /> : null}
         />
       ) : null}
     </Page>
