@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, Heading, Page } from '../../components/UI';
 import TaskCard from '../../components/TaskCard';
 import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
+import { useFocusGuard } from '../../context/FocusGuardContext';
 import { isValidCalendarDate } from '../../utils/date';
 
 export default function Home() {
@@ -19,6 +20,11 @@ export default function Home() {
     loading,
     error,
   } = useTasks();
+  const {
+    locked: focusLocked,
+    overdueTasks: lockedTasks,
+    reason: lockReason,
+  } = useFocusGuard();
   const allTasks = useMemo(() => [...tasks, ...groupTasks], [tasks, groupTasks]);
   const done = allTasks.filter((task) => task.status === 'Completed').length;
   const pending = allTasks.length - done;
@@ -86,6 +92,31 @@ export default function Home() {
           <Text style={{ color: C.danger, fontSize: 12, lineHeight: 18 }}>
             Tugas kelompok tidak dapat dimuat: {groupTaskError}
           </Text>
+        </Card>
+      ) : null}
+
+      {focusLocked ? (
+        <Card style={{ backgroundColor: '#FFF1F2', borderColor: '#F8D5D9' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: '#F8D5D9', alignItems: 'center', justifyContent: 'center', marginRight: 11 }}>
+              <Ionicons name="lock-closed" size={17} color={C.danger} />
+            </View>
+            <Text style={{ color: C.danger, fontSize: 15, fontWeight: '800', flex: 1 }}>
+              Mode fokus terkunci
+            </Text>
+          </View>
+          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 20, marginTop: 10 }}>
+            {lockReason || `${lockedTasks.length} tugas kelompok sudah melewati deadline dan belum disetujui pembuat proyek.`}
+          </Text>
+          <Text style={{ color: C.muted, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+            Instagram, Facebook, dan TikTok diblokir sampai tugas selesai dan disetujui pembuat proyek.
+          </Text>
+          <Button
+            title="Lihat tugas yang harus diselesaikan"
+            icon="arrow-forward"
+            onPress={() => router.push('/focus-locked')}
+            style={{ marginTop: 14 }}
+          />
         </Card>
       ) : null}
 

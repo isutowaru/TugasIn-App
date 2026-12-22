@@ -3,6 +3,7 @@
     "name": "TugasIn",
     "slug": "TugasIn",
     "version": "1.0.0",
+    "scheme": "tugasin",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -23,6 +24,16 @@
     "plugins": [
       "expo-router",
       "expo-sqlite"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "4a5e14c4-bd9a-4c4b-b2f1-ac2c4d84966f"
+      }
+    }
   }
 }

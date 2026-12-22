@@ -4,7 +4,7 @@
 - **Sumber:** `PRD.md` dan audit source code repository.
 - **Format ID:** `MOD-XX-TASK-YY`.
 - **Aturan:** Satu task menjadi satu GitHub Issue. Jangan memulai implementasi sebelum spec modul disetujui.
-- **Jumlah task resmi:** 31 (27 task lama + 4 task MOD-09).
+- **Jumlah task resmi:** 40 (27 task lama + 4 task MOD-09 + 9 task MOD-10).
 
 ## Prioritas
 
@@ -25,6 +25,7 @@
 | MOD-07 | UI/UX Consistency | Konsistensi tampilan dan aksesibilitas dasar | P1 |
 | MOD-08 | Testing & Documentation | QA, regresi, dokumentasi | P0 |
 | MOD-09 | Focus Mode & Group Accountability | Sesi fokus lokal dan akuntabilitas kelompok manual/local-first | P1 |
+| MOD-10 | Overdue Deadline Focus Lock | Kunci fokus otomatis saat deadline tugas kelompok terlewat | P1 |
 
 ## Daftar Task
 
@@ -106,6 +107,20 @@ Semua Issue di bawah dibuat setelah spec modul disetujui. Gunakan judul Issue ya
 | MOD-09-TASK-03 | `[MOD-09][TASK-03] Simpan riwayat dan ringkasan sesi fokus lokal` | P1 | Sesi selesai disimpan lokal; riwayat dapat dibaca; kegagalan penyimpanan ditangani tanpa crash. |
 | MOD-09-TASK-04 | `[MOD-09][TASK-04] Tambahkan ringkasan akuntabilitas kelompok lokal` | P1 | Nama kelompok dan anggota dapat dikelola lokal; status disunting manual; ringkasan tidak mengklaim sinkronisasi. |
 
+### MOD-10 — Overdue Deadline Focus Lock
+
+| Task ID | Judul GitHub Issue | Prioritas | Acceptance Criteria ringkas |
+|---|---|---|---|
+| MOD-10-TASK-01 | `[MOD-10][TASK-01] Tetapkan kontrak data dan konstanta bersama` | P0 | Preset aplikasi dan kunci preferensi didefinisikan pada satu modul; bentuk data daftar pantau disepakati. |
+| MOD-10-TASK-02 | `[MOD-10][TASK-02] Tambahkan lapis kunci paksa pada penyimpanan native` | P0 | Timer manual dan kunci paksa tersimpan terpisah; kunci paksa tidak kedaluwarsa; sesi gabungan mengembalikan mode. |
+| MOD-10-TASK-03 | `[MOD-10][TASK-03] Sediakan API native untuk kunci paksa dan daftar pantau` | P0 | Fungsi mulai/hentikan kunci dan set daftar pantau tersedia; daftar pantau bertahan setelah proses dimatikan. |
+| MOD-10-TASK-04 | `[MOD-10][TASK-04] Tegakkan kunci dari daftar pantau pada Accessibility Service` | P0 | Overlay muncul walau aplikasi TugasIn tidak dibuka; kunci paksa tidak berhenti sendiri; overlay menampilkan alasan tugas. |
+| MOD-10-TASK-05 | `[MOD-10][TASK-05] Implementasikan deteksi tugas terlambat dan rekonsiliasi kunci` | P0 | Deteksi memakai tanggal lokal; `Pending Review` tidak melepas kunci; transisi kunci idempoten. |
+| MOD-10-TASK-06 | `[MOD-10][TASK-06] Integrasikan penegakan kunci ke konteks aplikasi` | P0 | Kunci dievaluasi ulang setiap data berubah; status kunci tersedia bagi layar lain. |
+| MOD-10-TASK-07 | `[MOD-10][TASK-07] Sediakan layar kunci dengan langkah penyelesaian` | P0 | Layar menampilkan tugas penyebab blokir; aksi sesuai status; tanpa tombol melepas kunci. |
+| MOD-10-TASK-08 | `[MOD-10][TASK-08] Tampilkan status terkunci pada Fokus Mode dan dashboard` | P1 | Fokus Mode menjelaskan perbedaan kunci paksa dan sesi manual; dashboard menampilkan banner peringatan. |
+| MOD-10-TASK-09 | `[MOD-10][TASK-09] Dokumentasikan perilaku dan batasan penegakan` | P1 | Pemicu, pelepasan, kebutuhan development build, izin Aksesibilitas, dan keterbatasan dijelaskan. |
+
 ## Urutan Implementasi yang Disarankan
 
 1. Persetujuan PRD dan seluruh spec yang akan dikerjakan.
@@ -116,6 +131,7 @@ Semua Issue di bawah dibuat setelah spec modul disetujui. Gunakan judul Issue ya
 6. MOD-06 dan MOD-07: profil, alur offline, UI/UX.
 7. MOD-08: pengujian regresi dan dokumentasi final.
 8. MOD-09: tetapkan batasan, lalu implementasikan Focus Mode dan akuntabilitas lokal.
+9. MOD-10: kunci fokus otomatis akibat deadline kelompok terlewat.
 
 ## Catatan Pembuatan GitHub Issues
 

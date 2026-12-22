@@ -3,6 +3,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
+// expo-module-gradle-plugin mewajibkan identitas modul; tanpa ini project
+// gagal dikonfigurasi dan APK tidak pernah bisa dibangun.
+group = 'expo.modules.focusblocker'
+version = '1.0.0'
+
 android {
   namespace "expo.modules.focusblocker"
 }

@@ -7,10 +7,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Chip, EmptyState, Heading, Page } from '../components/UI';
 import { C } from '../constants/theme';
+import { FOCUS_MODES, PRESET_APPS } from '../constants/focusApps';
 import { useTasks } from '../context/TaskContext';
+import { useFocusGuard } from '../context/FocusGuardContext';
 import {
   getInstalledApps,
   getNativeFocusSession,
@@ -26,11 +28,6 @@ import {
   saveFocusSession,
 } from '../services/focusSession';
 
-const PRESET_APPS = [
-  { label: 'Instagram', packageName: 'com.instagram.android' },
-  { label: 'Facebook', packageName: 'com.facebook.katana' },
-  { label: 'TikTok', packageName: 'com.zhiliaoapp.musically' },
-];
 const DURATIONS = [25, 50, 90];
 
 function getTaskKey(task) {
@@ -44,16 +41,24 @@ function getErrorMessage(error) {
 export default function FocusMode() {
   const { taskId } = useLocalSearchParams();
   const { tasks, groupTasks, user } = useTasks();
+  const {
+    locked: overdueLocked,
+    overdueTasks,
+    reason: lockReason,
+    recheck: recheckLock,
+  } = useFocusGuard();
   const [loading, setLoading] = useState(true);
   const [supported, setSupported] = useState(false);
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [installedApps, setInstalledApps] = useState([]);
-  const [selectedPackages, setSelectedPackages] = useState([]);
-  const [selectedTaskKey, setSelectedTaskKey] = useState('');
+  // Pilihan pengguna disimpan sebagai `null` selama belum menyentuh layar.
+  // Nilai awalnya diturunkan saat render, bukan lewat setState di dalam effect.
+  const [packageChoice, setPackageChoice] = useState(null);
+  const [taskKeyChoice, setTaskKeyChoice] = useState(null);
   const [duration, setDuration] = useState(25);
   const [search, setSearch] = useState('');
   const [session, setSession] = useState(null);
-  const [now, setNow] = useState(Date.now());
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -61,6 +66,18 @@ export default function FocusMode() {
     () => [...tasks, ...groupTasks].filter((task) => task.status === 'In Progress'),
     [tasks, groupTasks]
   );
+  const presetDefaults = useMemo(
+    () => PRESET_APPS
+      .filter((preset) => installedApps.some((app) => app.packageName === preset.packageName))
+      .map((preset) => preset.packageName),
+    [installedApps]
+  );
+  const selectedPackages = packageChoice ?? presetDefaults;
+  const routeTaskKey = useMemo(() => {
+    const routeTask = availableTasks.find((task) => task.id === taskId);
+    return routeTask ? getTaskKey(routeTask) : '';
+  }, [availableTasks, taskId]);
+  const selectedTaskKey = taskKeyChoice ?? routeTaskKey;
   const selectedTask = availableTasks.find((task) => getTaskKey(task) === selectedTaskKey);
   const presetPackages = useMemo(
     () => new Set(PRESET_APPS.map((app) => app.packageName)),
@@ -73,9 +90,6 @@ export default function FocusMode() {
       && (!query || app.label.toLocaleLowerCase().includes(query))
     ));
   }, [installedApps, presetPackages, search]);
-  const remainingSeconds = session
-    ? Math.max(0, Math.ceil((session.expiresAt - now) / 1000))
-    : 0;
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -102,12 +116,19 @@ export default function FocusMode() {
       setSupported(true);
       setInstalledApps(apps);
       setPermissionGranted(permission);
-      if (nativeSession.active) {
-        setSession(savedSession || {
+      // Kunci akibat deadline bukan sesi manual: ia tidak punya waktu
+      // kedaluwarsa, jadi tidak boleh ditampilkan sebagai sesi timer.
+      if (nativeSession.mode === FOCUS_MODES.timer) {
+        const restoredSession = savedSession || {
           taskTitle: 'Sesi Fokus Mode',
           packageNames: nativeSession.packages,
           expiresAt: nativeSession.expiresAt,
-        });
+        };
+        setSession(restoredSession);
+        setRemainingSeconds(Math.max(
+          0,
+          Math.ceil((restoredSession.expiresAt - Date.now()) / 1000)
+        ));
       } else {
         if (savedSession) await clearFocusSession(user.uid);
         setSession(null);
@@ -127,31 +148,19 @@ export default function FocusMode() {
   }, [user.uid]));
 
   useEffect(() => {
-    if (installedApps.length === 0) return;
-    setSelectedPackages((current) => (
-      current.length > 0
-        ? current
-        : PRESET_APPS
-          .filter((preset) => installedApps.some((app) => app.packageName === preset.packageName))
-          .map((preset) => preset.packageName)
-    ));
-  }, [installedApps]);
-
-  useEffect(() => {
-    if (selectedTaskKey) return;
-    const routeTask = availableTasks.find((task) => task.id === taskId);
-    if (routeTask) setSelectedTaskKey(getTaskKey(routeTask));
-  }, [availableTasks, selectedTaskKey, taskId]);
-
-  useEffect(() => {
     if (!session) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => {
+      setRemainingSeconds(Math.max(0, Math.ceil((session.expiresAt - Date.now()) / 1000)));
+    }, 1000);
     return () => clearInterval(timer);
   }, [session]);
 
   useEffect(() => {
     if (!session || remainingSeconds > 0 || !supported || !user?.uid) return undefined;
     let active = true;
+    // Sesi manual tanpa sisa waktu memang sudah selesai. Kunci paksa tidak
+    // pernah memiliki `expiresAt`, sehingga tidak ikut dihentikan di sini.
+    if (session.mode === FOCUS_MODES.locked) return undefined;
     const finishExpiredSession = async () => {
       try {
         await stopBlocking();
@@ -194,11 +203,12 @@ export default function FocusMode() {
   };
 
   const togglePackage = (packageName) => {
-    setSelectedPackages((current) => (
-      current.includes(packageName)
-        ? current.filter((value) => value !== packageName)
-        : [...current, packageName]
-    ));
+    setPackageChoice((current) => {
+      const base = current ?? presetDefaults;
+      return base.includes(packageName)
+        ? base.filter((value) => value !== packageName)
+        : [...base, packageName];
+    });
   };
 
   const startSession = async () => {
@@ -234,7 +244,7 @@ export default function FocusMode() {
         throw storageError;
       }
       setSession(nextSession);
-      setNow(Date.now());
+      setRemainingSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
     } catch (startError) {
       setError(getErrorMessage(startError));
     } finally {
@@ -270,6 +280,32 @@ export default function FocusMode() {
   return (
     <Page>
       <Heading title="Fokus Mode" subtitle="Fokus pada satu tugas, blokir aplikasi pilihanmu." />
+
+      {overdueLocked ? (
+        <Card style={{ backgroundColor: '#FFF1F2', borderColor: '#F8D5D9' }}>
+          <Text style={{ color: C.danger, fontSize: 15, fontWeight: '800' }}>
+            Mode fokus terkunci
+          </Text>
+          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 20, marginTop: 8 }}>
+            {lockReason
+              || `${overdueTasks.length} tugas kelompok melewati deadline dan belum disetujui pembuat proyek.`}
+          </Text>
+          <Text style={{ color: C.muted, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+            Kunci ini tidak bisa dilepas dari layar ini. Menjalankan atau menghentikan sesi manual di bawah tidak membuka kuncinya.
+          </Text>
+          <Button
+            title="Lihat tugas yang harus diselesaikan"
+            icon="lock-closed-outline"
+            onPress={() => router.push('/focus-locked')}
+            style={{ marginTop: 14 }}
+          />
+          <Pressable onPress={recheckLock} style={{ paddingVertical: 10 }}>
+            <Text style={{ color: C.primary, fontSize: 12, fontWeight: '700', textAlign: 'center' }}>
+              Periksa ulang status kunci
+            </Text>
+          </Pressable>
+        </Card>
+      ) : null}
 
       {!supported ? (
         <Card style={{ borderColor: C.warning }}>
@@ -346,7 +382,7 @@ export default function FocusMode() {
                 key={taskKey}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
-                onPress={() => setSelectedTaskKey(taskKey)}
+                onPress={() => setTaskKeyChoice(taskKey)}
               >
                 <Card style={{
                   borderColor: selected ? C.primary : C.border,

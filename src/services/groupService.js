@@ -97,7 +97,9 @@ export function subscribeToUserGroups(uid, onGroups, onError) {
       const groups = snapshot.docs
         .map(toGroup)
         .sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
-      onGroups(groups);
+      // Penanda cache diteruskan agar pemanggil bisa membedakan data server
+      // dengan data lokal yang mungkin belum lengkap.
+      onGroups(groups, snapshot.metadata?.fromCache === true);
     } catch (error) {
       onError(error);
     }
@@ -156,7 +158,10 @@ export function subscribeToGroupTasks(groupId, onTasks, onError) {
 
   return onSnapshot(tasksQuery, (snapshot) => {
     try {
-      onTasks(snapshot.docs.map(toGroupTask));
+      onTasks(
+        snapshot.docs.map(toGroupTask),
+        snapshot.metadata?.fromCache === true
+      );
     } catch (error) {
       onError(error);
     }
@@ -168,9 +173,14 @@ export function subscribeToAssignedGroupTasks(uid, onTasks, onError) {
 
   let active = true;
   let groupsInitialized = false;
+  // Firestore dapat mengirim snapshot dari cache lokal, misalnya saat perangkat
+  // offline. Penanda ini diteruskan ke lapisan penegak kunci agar daftar tugas
+  // yang kosong karena cache tidak dianggap sebagai bukti tugas sudah selesai.
+  let groupsFromCache = true;
   const groupSubscriptions = new Map();
   const groupsById = new Map();
   const tasksByGroupId = new Map();
+  const tasksFromCacheByGroupId = new Map();
   const pendingGroupIds = new Set();
 
   const publishTasks = () => {
@@ -190,14 +200,19 @@ export function subscribeToAssignedGroupTasks(uid, onTasks, onError) {
       }
     }
 
-    onTasks(tasks, groupsInitialized && pendingGroupIds.size === 0);
+    const ready = groupsInitialized && pendingGroupIds.size === 0;
+    const fromCache = groupsFromCache
+      || [...tasksFromCacheByGroupId.values()].some(Boolean);
+
+    onTasks(tasks, ready, fromCache);
   };
 
   const unsubscribeGroups = subscribeToUserGroups(
     uid,
-    (groups) => {
+    (groups, groupsAreFromCache = false) => {
       if (!active) return;
 
+      groupsFromCache = Boolean(groupsAreFromCache);
       const nextGroupIds = new Set(groups.map((group) => group.id));
       groups.forEach((group) => groupsById.set(group.id, group));
 
@@ -207,6 +222,7 @@ export function subscribeToAssignedGroupTasks(uid, onTasks, onError) {
           groupSubscriptions.delete(groupId);
           groupsById.delete(groupId);
           tasksByGroupId.delete(groupId);
+          tasksFromCacheByGroupId.delete(groupId);
           pendingGroupIds.delete(groupId);
         }
       }
@@ -216,18 +232,22 @@ export function subscribeToAssignedGroupTasks(uid, onTasks, onError) {
 
         pendingGroupIds.add(group.id);
         tasksByGroupId.set(group.id, []);
+        tasksFromCacheByGroupId.set(group.id, true);
         try {
           const unsubscribe = subscribeToGroupTasks(
             group.id,
-            (tasks) => {
+            (tasks, tasksAreFromCache = false) => {
               if (!active) return;
               tasksByGroupId.set(group.id, tasks);
+              tasksFromCacheByGroupId.set(group.id, Boolean(tasksAreFromCache));
               pendingGroupIds.delete(group.id);
               publishTasks();
             },
             (error) => {
               if (!active) return;
               tasksByGroupId.set(group.id, []);
+              // Data yang gagal dimuat tetap ditandai sebagai tidak tepercaya.
+              tasksFromCacheByGroupId.set(group.id, true);
               pendingGroupIds.delete(group.id);
               onError(error);
               publishTasks();

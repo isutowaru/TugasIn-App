@@ -46,6 +46,7 @@ export function TaskProvider({ children }) {
   const [legacyError, setLegacyError] = useState(null);
   const [groupTaskLoadingState, setGroupTaskLoadingState] = useState(true);
   const [groupTaskErrorState, setGroupTaskErrorState] = useState(null);
+  const [groupTaskFromCacheState, setGroupTaskFromCacheState] = useState(false);
   const [categoryLoadingState, setCategoryLoadingState] = useState(true);
   const [categoryErrorState, setCategoryErrorState] = useState(null);
 
@@ -138,6 +139,7 @@ export function TaskProvider({ children }) {
       setGroupTaskOwnerUid(null);
       setGroupTaskLoadingState(false);
       setGroupTaskErrorState(null);
+      setGroupTaskFromCacheState(false);
       return undefined;
     }
 
@@ -146,15 +148,17 @@ export function TaskProvider({ children }) {
     setGroupTaskOwnerUid(user.uid);
     setGroupTaskLoadingState(true);
     setGroupTaskErrorState(null);
+    setGroupTaskFromCacheState(true);
 
     let unsubscribe;
     try {
       unsubscribe = subscribeToAssignedGroupTasks(
         user.uid,
-        (tasks, ready) => {
+        (tasks, ready, fromCache = false) => {
           if (!active) return;
           setAssignedGroupTasks(tasks);
           setGroupTaskLoadingState(!ready);
+          setGroupTaskFromCacheState(Boolean(fromCache));
         },
         (error) => {
           if (!active) return;
@@ -265,6 +269,11 @@ export function TaskProvider({ children }) {
     user?.uid && (!groupTaskStateMatchesUser || groupTaskLoadingState)
   );
   const groupTaskError = groupTaskStateMatchesUser ? groupTaskErrorState : null;
+  // Data dari cache lokal bisa tidak lengkap saat perangkat offline, sehingga
+  // konsumen perlu tahu bahwa daftar kosong belum tentu berarti tidak ada tugas.
+  const groupTaskFromCache = groupTaskStateMatchesUser
+    ? groupTaskFromCacheState
+    : false;
   const categoryStateMatchesUser = Boolean(user?.uid && categoryOwnerUid === user.uid);
   const categories = useMemo(
     () => [
@@ -287,6 +296,7 @@ export function TaskProvider({ children }) {
     groupTasks,
     groupTaskLoading,
     groupTaskError,
+    groupTaskFromCache,
     categories,
     categoryLoading,
     categoryError,
@@ -307,6 +317,7 @@ export function TaskProvider({ children }) {
     groupTasks,
     groupTaskLoading,
     groupTaskError,
+    groupTaskFromCache,
     categories,
     categoryLoading,
     categoryError,

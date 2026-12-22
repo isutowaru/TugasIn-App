@@ -1,0 +1,30 @@
+# Saat file ini ada, EAS memakainya sebagai pengganti .gitignore saat
+# mengunggah proyek. Tujuannya: .env tetap ikut terunggah supaya variabel
+# EXPO_PUBLIC_FIREBASE_* ter-inline ke bundle, meski .env di-gitignore.
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# artefak build native
+android/build/
+android/app/build/
+android/app/.cxx/
+android/.gradle/
+modules/*/android/build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# macOS
+.DS_Store
+*.pem
+
+# typescript
+*.tsbuildinfo

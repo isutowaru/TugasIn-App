@@ -31,6 +31,9 @@ yarn-error.*
 *.pem
 
 # local env files
+# .env dipakai oleh EAS build saat upload proyek, jangan di-commit karena
+# berisi kunci EXPO_PUBLIC_FIREBASE_*.
+.env
 .env*.local
 
 # typescript
@@ -39,3 +42,16 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# artefak build modul native lokal
+modules/*/android/build/
+modules/*/android/.cxx/
+modules/*/android/.gradle/
+*.aar
+
+# artefak APK lokal (diunggah lewat EAS/Release, bukan repo)
+*.apk
+*.aab
+
+# file sisa perintah shell yang tidak sengaja terbuat
+ -m

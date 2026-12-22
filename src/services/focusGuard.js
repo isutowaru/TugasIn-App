@@ -1,0 +1,308 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  DEFAULT_LOCK_PACKAGES,
+  FOCUS_MODES,
+  LOCK_PACKAGE_PREFERENCE_PREFIX,
+  LOCK_STATE_STORAGE_PREFIX,
+} from '../constants/focusApps';
+import {
+  clearOverdueWatchList,
+  getNativeFocusSession,
+  isFocusBlockerAvailable,
+  setOverdueWatchList,
+} from './focusBlockerNative';
+import { getLocalDateKey, isValidCalendarDate } from '../utils/date';
+
+/**
+ * Satu-satunya status yang melepas kunci paksa. `Pending Review` sengaja tidak
+ * termasuk: anggota tetap terblokir sampai pembuat proyek menyetujui.
+ */
+const RELEASED_STATUS = 'Completed';
+
+export const OVERDUE_ACTIONS = {
+  start: 'start',
+  submit: 'submit',
+  waiting: 'waiting',
+};
+
+function requireUid(uid) {
+  if (typeof uid !== 'string' || !uid.trim()) {
+    throw new Error('Akun diperlukan untuk menegakkan kunci Fokus Mode.');
+  }
+  return uid.trim();
+}
+
+function normalizePackages(packages) {
+  if (!Array.isArray(packages)) return [...DEFAULT_LOCK_PACKAGES];
+  const cleaned = packages
+    .filter((entry) => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return cleaned.length > 0 ? [...new Set(cleaned)] : [...DEFAULT_LOCK_PACKAGES];
+}
+
+/**
+ * Menentukan tanggal acuan evaluasi. Nilai null berarti tanggal perangkat tidak
+ * dapat dipercaya, sehingga tidak ada kunci yang boleh ditegakkan.
+ */
+export function getTodayKey() {
+  return getLocalDateKey(new Date());
+}
+
+function isWatchableTask(task) {
+  return Boolean(task)
+    && typeof task === 'object'
+    && typeof task.deadline === 'string'
+    && isValidCalendarDate(task.deadline);
+}
+
+/**
+ * Mengambil tugas kelompok yang sudah melewati deadline dan belum disetujui
+ * pembuat proyek.
+ *
+ * Perbandingan memakai string `YYYY-MM-DD` yang selalu nol-terisi, sehingga
+ * urutan leksikografis setara dengan urutan kronologis. Tugas yang deadlinenya
+ * hari ini belum dianggap terlambat: kunci baru aktif setelah pukul 23:59.
+ */
+export function getOverdueGroupTasks(groupTasks, todayKey = getTodayKey()) {
+  if (!Array.isArray(groupTasks) || !todayKey) return [];
+
+  return groupTasks
+    .filter((task) => isWatchableTask(task))
+    .filter((task) => task.status !== RELEASED_STATUS && task.deadline < todayKey)
+    .sort((a, b) => {
+      if (a.deadline !== b.deadline) return a.deadline < b.deadline ? -1 : 1;
+      return String(a.title ?? '').localeCompare(String(b.title ?? ''));
+    });
+}
+
+export function hasOverdueGroupTasks(groupTasks, todayKey = getTodayKey()) {
+  return getOverdueGroupTasks(groupTasks, todayKey).length > 0;
+}
+
+/**
+ * Membangun payload daftar pantau untuk lapisan native.
+ *
+ * Daftar ini memuat seluruh tugas yang belum selesai — termasuk yang deadlinenya
+ * masih di depan — agar Accessibility Service dapat mengaktifkan kunci sendiri
+ * saat tengah malam lewat walaupun aplikasi TugasIn tidak sedang dibuka.
+ */
+export function buildWatchList(groupTasks) {
+  if (!Array.isArray(groupTasks)) return [];
+
+  const seen = new Set();
+  const watchList = [];
+
+  for (const task of groupTasks) {
+    if (!isWatchableTask(task)) continue;
+    if (task.status === RELEASED_STATUS) continue;
+
+    const key = `${task.groupId ?? ''}:${task.id ?? task.title}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    watchList.push({
+      title: typeof task.title === 'string' && task.title.trim()
+        ? task.title.trim()
+        : 'Tugas tanpa judul',
+      deadline: task.deadline,
+      status: typeof task.status === 'string' && task.status.trim()
+        ? task.status
+        : 'To Do',
+    });
+  }
+
+  return watchList.sort((a, b) => {
+    if (a.deadline !== b.deadline) return a.deadline < b.deadline ? -1 : 1;
+    return a.title.localeCompare(b.title);
+  });
+}
+
+/**
+ * Aksi yang tersedia untuk sebuah tugas terlambat. Dipakai layar kunci agar
+ * tombolnya sesuai status dan tidak menawarkan jalan pintas melepas kunci.
+ */
+export function getOverdueAction(task) {
+  if (!task) return OVERDUE_ACTIONS.waiting;
+  if (task.status === 'To Do') return OVERDUE_ACTIONS.start;
+  if (task.status === 'In Progress') return OVERDUE_ACTIONS.submit;
+  return OVERDUE_ACTIONS.waiting;
+}
+
+// --- Persistensi preferensi ------------------------------------------------
+
+function getPackageStorageKey(uid) {
+  return `${LOCK_PACKAGE_PREFERENCE_PREFIX}${requireUid(uid)}`;
+}
+
+function getStateStorageKey(uid) {
+  return `${LOCK_STATE_STORAGE_PREFIX}${requireUid(uid)}`;
+}
+
+export async function getLockPackages(uid) {
+  const serialized = await AsyncStorage.getItem(getPackageStorageKey(uid));
+  if (serialized === null) return [...DEFAULT_LOCK_PACKAGES];
+
+  try {
+    const parsed = JSON.parse(serialized);
+    return normalizePackages(parsed);
+  } catch {
+    // Data rusak tidak boleh mematikan penegakan: kembali ke preset bawaan.
+    return [...DEFAULT_LOCK_PACKAGES];
+  }
+}
+
+export async function saveLockPackages(uid, packages) {
+  const normalized = normalizePackages(packages);
+  await AsyncStorage.setItem(getPackageStorageKey(uid), JSON.stringify(normalized));
+  return normalized;
+}
+
+export async function getLockState(uid) {
+  const serialized = await AsyncStorage.getItem(getStateStorageKey(uid));
+  if (serialized === null) return null;
+
+  try {
+    const state = JSON.parse(serialized);
+    if (!state || typeof state.locked !== 'boolean') return null;
+    return {
+      locked: state.locked,
+      overdueCount: Number.isInteger(state.overdueCount) ? state.overdueCount : 0,
+      overdueTitles: Array.isArray(state.overdueTitles) ? state.overdueTitles : [],
+      packages: Array.isArray(state.packages) ? state.packages : [],
+      hadWatchList: state.hadWatchList === true,
+      reason: typeof state.reason === 'string' ? state.reason : '',
+      updatedAt: typeof state.updatedAt === 'number' ? state.updatedAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLockState(uid, state) {
+  await AsyncStorage.setItem(getStateStorageKey(uid), JSON.stringify(state));
+  return state;
+}
+
+export async function clearLockState(uid) {
+  await AsyncStorage.removeItem(getStateStorageKey(uid));
+}
+
+/**
+ * Menyelaraskan lapisan native dengan kondisi tugas kelompok terkini.
+ *
+ * Fungsi ini idempoten dan aman dipanggil setiap kali data tugas berubah.
+ * Penulisan preferensi yang tidak perlu dihindari agar listener native tidak
+ * terpicu tanpa alasan.
+ */
+export async function enforceFocusLock({
+  uid,
+  groupTasks,
+  packages,
+  dataFromCache = false,
+} = {}) {
+  const owner = requireUid(uid);
+  const todayKey = getTodayKey();
+  const overdueTasks = getOverdueGroupTasks(groupTasks, todayKey);
+  const watchList = buildWatchList(groupTasks);
+  const blockedPackages = normalizePackages(
+    packages ?? (await getLockPackages(owner))
+  );
+
+  const previous = await getLockState(owner);
+  const shouldBeLocked = overdueTasks.length > 0 && Boolean(todayKey);
+
+  // Snapshot dari cache lokal bisa belum memuat seluruh tugas, misalnya saat
+  // perangkat offline. Daftar kosong pada kondisi ini bukan bukti bahwa tugas
+  // sudah disetujui pembuat, jadi lapisan native tidak boleh ditimpa.
+  const staleSource = Boolean(dataFromCache);
+  const persistedLocked = previous?.locked === true;
+
+  let nativeSession = null;
+  let nativeApplied = false;
+
+  if (isFocusBlockerAvailable()) {
+    try {
+      if (staleSource) {
+        // Biarkan daftar pantau dan kunci native apa adanya sampai data server
+        // benar-benar diterima. Rekonsiliasi terjadwal di sisi native tetap
+        // berjalan dan tidak bergantung pada pembaruan ini.
+      } else if (watchList.length > 0) {
+        // Menyimpan daftar pantau sekaligus memicu rekonsiliasi di sisi native.
+        await setOverdueWatchList(watchList, blockedPackages);
+      } else {
+        // Tidak ada lagi yang perlu dipantau. Pembersihan ini juga melepas
+        // sisa kunci, termasuk ketika semua tugas sudah disetujui pembuat.
+        await clearOverdueWatchList();
+      }
+      nativeSession = await getNativeFocusSession();
+      nativeApplied = true;
+    } catch {
+      // Kegagalan native tidak boleh membuat konteks aplikasi crash. Status di
+      // JavaScript tetap dilaporkan agar layar kunci muncul dan pengguna tahu.
+      nativeApplied = false;
+    }
+  }
+
+  const staleLocked = staleSource && persistedLocked;
+  const reason = nativeSession?.reason
+    || buildReason(overdueTasks)
+    || (staleLocked ? previous?.reason ?? '' : '');
+  const locked = nativeApplied
+    ? nativeSession?.mode === FOCUS_MODES.locked || staleLocked
+    : shouldBeLocked || staleLocked;
+
+  const nextState = {
+    locked,
+    overdueCount: overdueTasks.length || (staleLocked ? previous?.overdueCount ?? 0 : 0),
+    overdueTitles: overdueTasks.length > 0
+      ? overdueTasks.map((task) => task.title).filter(Boolean)
+      : staleLocked ? previous?.overdueTitles ?? [] : [],
+    packages: blockedPackages,
+    hadWatchList: staleSource
+      ? Boolean(previous?.hadWatchList) || watchList.length > 0
+      : watchList.length > 0,
+    reason: locked ? reason : '',
+    updatedAt: Date.now(),
+  };
+
+  const changed = !previous
+    || previous.locked !== nextState.locked
+    || previous.overdueCount !== nextState.overdueCount
+    || previous.hadWatchList !== nextState.hadWatchList
+    || previous.reason !== nextState.reason
+    || previous.packages.length !== nextState.packages.length;
+
+  if (changed) {
+    try {
+      await saveLockState(owner, nextState);
+    } catch {
+      // Penyimpanan lokal bersifat pelengkap; penegakan native sudah berjalan.
+    }
+  }
+
+  return {
+    locked,
+    shouldBeLocked,
+    staleSource,
+    overdueTasks,
+    overdueCount: nextState.overdueCount,
+    overdueTitles: nextState.overdueTitles,
+    packages: blockedPackages,
+    watchListSize: watchList.length,
+    reason: locked ? reason : '',
+    titles: nativeSession?.titles ?? nextState.overdueTitles,
+    mode: nativeSession?.mode ?? (locked ? FOCUS_MODES.locked : FOCUS_MODES.none),
+    nativeApplied,
+    todayKey,
+  };
+}
+
+function buildReason(overdueTasks) {
+  if (overdueTasks.length === 0) return '';
+  if (overdueTasks.length === 1) {
+    const title = overdueTasks[0].title || 'Tugas tanpa judul';
+    return `"${title}" sudah melewati deadline dan belum disetujui pembuat proyek.`;
+  }
+  return `${overdueTasks.length} tugas kelompok sudah melewati deadline dan belum disetujui pembuat proyek.`;
+}

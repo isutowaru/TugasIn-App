@@ -2,6 +2,7 @@ import React from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { TaskProvider, useTasks } from '../context/TaskContext';
+import { FocusGuardProvider } from '../context/FocusGuardContext';
 import { C } from '../constants/theme';
 
 function RootStack() {
@@ -29,6 +30,7 @@ function RootStack() {
         <Stack.Screen name="profile/settings" />
         <Stack.Screen name="profile/help" />
         <Stack.Screen name="focus" />
+        <Stack.Screen name="focus-locked" options={{ gestureEnabled: false }} />
       </Stack.Protected>
     </Stack>
   );
@@ -37,8 +39,10 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <TaskProvider>
-      <StatusBar style="dark" />
-      <RootStack />
+      <FocusGuardProvider>
+        <StatusBar style="dark" />
+        <RootStack />
+      </FocusGuardProvider>
     </TaskProvider>
   );
 }

@@ -1,6 +1,7 @@
 package expo.modules.focusblocker
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,19 +15,40 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class FocusBlockerAccessibilityService : AccessibilityService() {
+  companion object {
+    /**
+     * Interval pemeriksaan ulang daftar pantau. Menangani deadline yang baru
+     * terlewati tengah malam dan perubahan status yang masuk saat layanan
+     * sedang berjalan, tanpa menunggu pengguna berpindah aplikasi.
+     */
+    private const val RECONCILE_INTERVAL_MS = 30_000L
+  }
+
   private val mainHandler = Handler(Looper.getMainLooper())
   private var overlay: View? = null
+  private var renderedSignature: String? = null
   private var expiryCallback: Runnable? = null
+  private var reconcileCallback: Runnable? = null
+
+  /**
+   * Mencegah rekursi: `reconcile` menulis SharedPreferences, dan penulisan itu
+   * memicu listener di bawah. Tanpa penjaga ini, penyegaran status akan
+   * memanggil dirinya sendiri tanpa henti.
+   */
+  private var refreshing = false
+
   private val preferencesListener =
     android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-      mainHandler.post { refreshExpiry() }
+      if (refreshing) return@OnSharedPreferenceChangeListener
+      mainHandler.post { refreshState() }
     }
 
   override fun onServiceConnected() {
     super.onServiceConnected()
     FocusBlockerState.preferences(this)
       .registerOnSharedPreferenceChangeListener(preferencesListener)
-    refreshExpiry()
+    refreshState()
+    scheduleReconcile()
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -35,7 +57,6 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     val currentPackage = event.packageName?.toString()
     val session = FocusBlockerState.getSession(this)
     if (session["active"] != true) {
-      if (FocusBlockerState.isExpired(this)) FocusBlockerState.stop(this)
       hideOverlay()
       return
     }
@@ -43,11 +64,10 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     @Suppress("UNCHECKED_CAST")
     val blockedPackages = session["packages"] as List<String>
     if (currentPackage != null && blockedPackages.contains(currentPackage)) {
-      showOverlay()
+      showOverlay(session)
     } else {
       hideOverlay()
     }
-    refreshExpiry()
   }
 
   override fun onInterrupt() {
@@ -58,8 +78,40 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     FocusBlockerState.preferences(this)
       .unregisterOnSharedPreferenceChangeListener(preferencesListener)
     expiryCallback?.let(mainHandler::removeCallbacks)
+    reconcileCallback?.let(mainHandler::removeCallbacks)
     hideOverlay()
     super.onDestroy()
+  }
+
+  /**
+   * Menyegarkan lapis kunci paksa dari daftar pantau, lalu memperbarui overlay
+   * dan jadwal kedaluwarsa timer.
+   */
+  private fun refreshState() {
+    if (refreshing) return
+    refreshing = true
+    try {
+      FocusBlockerState.reconcile(this)
+      refreshExpiry()
+
+      // Overlay yang sedang tampil harus mencerminkan daftar tugas terbaru.
+      if (overlay != null) {
+        val session = FocusBlockerState.getSession(this)
+        hideOverlay()
+        if (session["active"] == true) showOverlay(session)
+      }
+    } finally {
+      refreshing = false
+    }
+  }
+
+  private fun scheduleReconcile() {
+    reconcileCallback?.let(mainHandler::removeCallbacks)
+    reconcileCallback = Runnable {
+      refreshState()
+      scheduleReconcile()
+    }
+    mainHandler.postDelayed(reconcileCallback!!, RECONCILE_INTERVAL_MS)
   }
 
   private fun refreshExpiry() {
@@ -67,8 +119,15 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     expiryCallback = null
 
     val session = FocusBlockerState.getSession(this)
+    val mode = session["mode"] as? String
+
+    // Kunci paksa tidak memiliki waktu kedaluwarsa. Selama daftar pantau masih
+    // memuat tugas terlambat, blokir harus bertahan tanpa batas waktu dan tidak
+    // boleh dijadwalkan berhenti oleh timer mana pun.
+    if (mode == FocusBlockerState.MODE_LOCKED) return
+
     if (session["active"] != true) {
-      if (FocusBlockerState.isExpired(this)) FocusBlockerState.stop(this)
+      if (FocusBlockerState.isTimerExpired(this)) FocusBlockerState.stopTimer(this)
       hideOverlay()
       return
     }
@@ -76,14 +135,24 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     val expiresAt = session["expiresAt"] as Double
     val delay = (expiresAt - System.currentTimeMillis()).toLong().coerceAtLeast(0L)
     expiryCallback = Runnable {
-      FocusBlockerState.stop(this)
-      hideOverlay()
+      FocusBlockerState.stopTimer(this)
+      refreshState()
     }
     mainHandler.postDelayed(expiryCallback!!, delay)
   }
 
-  private fun showOverlay() {
-    if (overlay != null) return
+  private fun showOverlay(session: Map<String, Any>) {
+    val mode = session["mode"] as? String
+    @Suppress("UNCHECKED_CAST")
+    val titles = (session["titles"] as? List<String>).orEmpty()
+    val reason = session["reason"] as? String ?: ""
+
+    // Hindari membangun ulang tampilan bila isinya sama.
+    val signature = "$mode|$reason|${titles.joinToString("|")}"
+    if (overlay != null && renderedSignature == signature) return
+    hideOverlay()
+
+    val isLocked = mode == FocusBlockerState.MODE_LOCKED
 
     val content = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
@@ -94,23 +163,74 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
         cornerRadius = dp(26).toFloat()
       }
     }
+
     content.addView(TextView(this).apply {
-      text = "Mode fokus aktif"
+      text = if (isLocked) "Mode fokus terkunci" else "Mode fokus aktif"
       textSize = 25f
       setTextColor(Color.WHITE)
       typeface = Typeface.DEFAULT_BOLD
       gravity = Gravity.CENTER
     })
+
     content.addView(TextView(this).apply {
-      text = "Aplikasi ini dipilih untuk diblokir selama sesi fokus. Selesaikan sesi di TugasIn untuk membukanya kembali."
+      text = if (isLocked) {
+        "Aplikasi ini diblokir karena tugas kelompokmu melewati deadline. " +
+          "Selesaikan tugas lalu tunggu persetujuan pembuat proyek."
+      } else {
+        "Aplikasi ini dipilih untuk diblokir selama sesi fokus. " +
+          "Selesaikan sesi di TugasIn untuk membukanya kembali."
+      }
       textSize = 16f
       setTextColor(Color.rgb(220, 225, 240))
       gravity = Gravity.CENTER
       setLineSpacing(dp(5).toFloat(), 1f)
-      setPadding(0, dp(16), 0, dp(26))
+      setPadding(0, dp(16), 0, dp(14))
     })
+
+    if (isLocked && titles.isNotEmpty()) {
+      content.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = GradientDrawable().apply {
+          setColor(Color.rgb(34, 41, 68))
+          cornerRadius = dp(16).toFloat()
+        }
+        titles.take(3).forEach { title ->
+          addView(TextView(this@FocusBlockerAccessibilityService).apply {
+            text = "• $title"
+            textSize = 14f
+            setTextColor(Color.rgb(214, 221, 255))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, dp(3), 0, dp(3))
+          })
+        }
+        if (titles.size > 3) {
+          addView(TextView(this@FocusBlockerAccessibilityService).apply {
+            text = "+${titles.size - 3} tugas lain"
+            textSize = 13f
+            setTextColor(Color.rgb(150, 160, 200))
+            setPadding(0, dp(6), 0, 0)
+          })
+        }
+      })
+    }
+
     content.addView(TextView(this).apply {
-      text = "Kembali ke beranda"
+      text = if (isLocked) {
+        reason.ifBlank { "Tugas kelompokmu sudah melewati deadline." }
+      } else {
+        ""
+      }
+      textSize = 13f
+      setTextColor(Color.rgb(170, 180, 215))
+      gravity = Gravity.CENTER
+      setLineSpacing(dp(4).toFloat(), 1f)
+      setPadding(0, dp(14), 0, 0)
+      visibility = if (isLocked) View.VISIBLE else View.GONE
+    })
+
+    content.addView(TextView(this).apply {
+      text = if (isLocked) "Buka TugasIn" else "Kembali ke beranda"
       textSize = 15f
       typeface = Typeface.DEFAULT_BOLD
       setTextColor(Color.WHITE)
@@ -120,7 +240,13 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
         setColor(Color.rgb(83, 109, 254))
         cornerRadius = dp(14).toFloat()
       }
-      setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME) }
+      setOnClickListener {
+        if (isLocked) {
+          openTugasIn()
+        } else {
+          performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+      }
     })
 
     val parameters = WindowManager.LayoutParams(
@@ -133,13 +259,30 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     ).apply {
       gravity = Gravity.CENTER
     }
+
     overlay = content
+    renderedSignature = signature
     (getSystemService(WINDOW_SERVICE) as WindowManager).addView(content, parameters)
+  }
+
+  private fun openTugasIn() {
+    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+    if (launchIntent == null) {
+      performGlobalAction(GLOBAL_ACTION_HOME)
+      return
+    }
+    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    startActivity(launchIntent)
   }
 
   private fun hideOverlay() {
     val currentOverlay = overlay ?: return
-    (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(currentOverlay)
+    renderedSignature = null
+    try {
+      (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(currentOverlay)
+    } catch (error: IllegalArgumentException) {
+      // View sudah dilepas oleh sistem; abaikan agar layanan tidak berhenti.
+    }
     overlay = null
   }
 

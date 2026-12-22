@@ -57,6 +57,10 @@ class FocusBlockerModule : Module() {
       FocusBlockerState.getSession(appContext.applicationContext)
     }
 
+    /**
+     * Sesi Fokus Mode manual (MOD-09). Berakhir sendiri saat `expiresAt`
+     * terlewati, sama seperti perilaku sebelumnya.
+     */
     AsyncFunction("startBlocking") { packageNames: List<String>, expiresAt: Double ->
       val context = appContext.applicationContext
       val selectedPackages = packageNames.map(String::trim).filter(String::isNotEmpty).distinct()
@@ -68,8 +72,50 @@ class FocusBlockerModule : Module() {
       FocusBlockerState.start(context, selectedPackages, expiresAt.toLong())
     }
 
+    /**
+     * Mengakhiri sesi manual saja. Lapis kunci paksa tidak disentuh agar
+     * menghentikan sesi manual tidak membuka blokir akibat deadline terlewat.
+     */
     AsyncFunction("stopBlocking") {
-      FocusBlockerState.stop(appContext.applicationContext)
+      FocusBlockerState.stopTimer(appContext.applicationContext)
+    }
+
+    /**
+     * Menetapkan daftar tugas kelompok yang dipantau untuk keterlambatan.
+     * Penyimpanan dilakukan di SharedPreferences agar layanan aksesibilitas
+     * dapat mengevaluasi sendiri ketika aplikasi TugasIn tidak dibuka.
+     *
+     * `tasksJson` adalah array JSON berisi `{ title, deadline, status }`.
+     */
+    AsyncFunction("setOverdueWatchList") { tasksJson: String, packageNames: List<String> ->
+      val context = appContext.applicationContext
+      FocusBlockerState.setWatchList(context, tasksJson, packageNames)
+      FocusBlockerState.reconcile(context)
+    }
+
+    /**
+     * Menghapus daftar pantau dan seluruh lapis kunci paksa. Dipakai saat
+     * pengguna keluar akun atau ketika tidak ada lagi tugas terlambat.
+     */
+    AsyncFunction("clearOverdueWatchList") {
+      FocusBlockerState.clearWatchList(appContext.applicationContext)
+    }
+
+    /**
+     * Menghitung ulang lapis kunci paksa dari daftar pantau yang tersimpan.
+     * Dipanggil setiap data tugas berubah dan setiap aplikasi kembali aktif.
+     */
+    AsyncFunction("reconcileLock") {
+      FocusBlockerState.reconcile(appContext.applicationContext)
+    }
+
+    /**
+     * Menghentikan lapis kunci paksa secara eksplisit. Hanya dipanggil setelah
+     * JavaScript memastikan tidak ada lagi tugas terlambat, bukan oleh aksi
+     * pengguna di layar kunci.
+     */
+    AsyncFunction("stopLockedBlocking") {
+      FocusBlockerState.stopLocked(appContext.applicationContext)
     }
   }
 }
