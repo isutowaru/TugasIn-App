@@ -161,10 +161,12 @@ export function FocusGuardProvider({ children }) {
         setLockedState(result.locked);
         setModeState(result.mode);
         setReason(result.reason);
-        // Saat data masih berasal dari cache, daftar yang pernah diketahui
-        // dipertahankan agar layar kunci tidak mendadak kosong ketika offline.
+        // Saat data masih berasal dari cache DAN kunci memang masih berlaku,
+        // daftar yang pernah diketahui dipertahankan agar layar kunci tidak
+        // mendadak kosong ketika offline. Begitu kunci lepas, daftar lama harus
+        // ikut dibuang supaya tidak menampilkan tugas yang sudah disetujui.
         setOverdueTasks((current) => (
-          result.staleSource && result.overdueTasks.length === 0
+          result.staleSource && result.locked && result.overdueTasks.length === 0
             ? current
             : result.overdueTasks
         ));

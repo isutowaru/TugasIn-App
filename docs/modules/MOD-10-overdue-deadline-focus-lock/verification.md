@@ -127,6 +127,54 @@ yang juga dapat terkena kunci pada tugasnya sendiri — tetap dapat membuka
 proyek dan menyetujui tugas, satu-satunya jalur pelepasan kunci
 ([`_layout.jsx:17`](../../../src/app/_layout.jsx:17)).
 
+### 3.5 Kunci tidak pernah lepas setelah tugas disetujui
+
+**Masalah.** Saat pembuat proyek menyetujui tugas kelompok sehingga statusnya
+menjadi `Completed`, anggota tetap tertahan di layar kunci: daftar tugasnya
+sudah kosong, layar tidak berpindah ke beranda, dan aplikasi lain masih
+terblokir. Tiga cacat yang saling menumpuk menjadi penyebabnya.
+
+1. `enforceFocusLock` menggabungkan `staleLocked` dan `nativeLocked` tanpa syarat
+   (`locked = shouldBeLocked || staleLocked || nativeLocked`). Nilai `locked`
+   lama yang tersimpan di AsyncStorage dan sisa `locked_active` di
+   `SharedPreferences` karena itu dapat menahan kunci selamanya, meskipun hasil
+   hitung JavaScript atas data terbaru sudah menyatakan tidak ada tugas
+   terlambat.
+2. Cabang `if (staleSource)` tidak menulis apa pun ke lapisan native, sehingga
+   `clearOverdueWatchList`/`stopLocked` tidak pernah dipanggil dan overlay
+   Aksesibilitas tetap menutup aplikasi lain walaupun daftar pantau sudah basi.
+3. Tidak ada kode yang memindahkan pengguna keluar dari `/focus-locked`.
+   `FocusLockGate` hanya mengarahkan **ke** layar kunci, sedangkan tombol back
+   justru ditahan, sehingga satu-satunya jalan keluar adalah tombol manual
+   "Kembali ke beranda" yang hanya dirender pada cabang `!locked`.
+
+**Perbaikan.**
+
+1. Kunci kini hanya bersifat lengket ketika bukti dari server benar-benar belum
+   ada. `snapshotHasTasks` membedakan cache kosong dari cache yang memuat tugas;
+   hanya cache kosong yang membuat `lockEvidenceMissing` bernilai benar
+   ([`focusGuard.js:225`](../../../src/services/focusGuard.js:225)).
+   `locked = shouldBeLocked || staleLocked || (lockEvidenceMissing && nativeLocked)`
+   ([`focusGuard.js:274`](../../../src/services/focusGuard.js:274)).
+2. Setelah data server memastikan tidak ada tugas terlambat,
+   `stopLockedBlocking()` dipanggil eksplisit agar sisa `locked_active`
+   dibersihkan ([`focusGuard.js:250`](../../../src/services/focusGuard.js:250)).
+3. Daftar tugas lama hanya dipertahankan bila kunci memang masih berlaku
+   (`result.staleSource && result.locked`), sehingga daftar kosong ikut tersiar
+   saat kunci lepas ([`FocusGuardContext.jsx:168`](../../../src/context/FocusGuardContext.jsx:168)).
+4. Layar kunci keluar sendiri ke beranda 350 ms setelah `ready && !locked`
+   ([`focus-locked.jsx:72`](../../../src/app/focus-locked.jsx:72)), dan memiliki
+   jaring pengaman yang melepas lapisan native sekali bila kunci masih dilaporkan
+   aktif padahal data final tidak memuat tugas terlambat
+   ([`focus-locked.jsx:87`](../../../src/app/focus-locked.jsx:87)).
+
+**Bukti.** `npx expo lint` bersih untuk seluruh berkas yang diubah pada perbaikan
+ini; sisa 6 error `react-hooks/set-state-in-effect` berasal dari berkas lain dan
+sudah ada sebelumnya. APK release dibangun ulang (`assembleRelease`, bundel Metro
+1320 modul) dan dipasang pada emulator `Medium_Phone_API_37.0`; layanan
+`FocusBlockerAccessibilityService` terikat dengan `capabilities=8` dan tidak ada
+`FATAL` pada logcat.
+
 ## 4. Kriteria Penerimaan
 
 | Kriteria | Bukti | Status |

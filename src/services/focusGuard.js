@@ -10,6 +10,7 @@ import {
   getNativeFocusSession,
   isFocusBlockerAvailable,
   setOverdueWatchList,
+  stopLockedBlocking,
 } from './focusBlockerNative';
 import { getLocalDateKey, isValidCalendarDate } from '../utils/date';
 
@@ -217,6 +218,12 @@ export async function enforceFocusLock({
   // sudah disetujui pembuat, jadi lapisan native tidak boleh ditimpa.
   const staleSource = Boolean(dataFromCache);
   const persistedLocked = previous?.locked === true;
+  // Cache yang tetap memuat tugas adalah bukti positif: bila tidak satu pun dari
+  // tugas tersebut masih terlambat, berarti sudah disetujui pembuat dan kunci
+  // harus lepas. Hanya cache yang benar-benar kosong yang ambigu, karena bisa
+  // saja belum tersinkron penuh.
+  const snapshotHasTasks = Array.isArray(groupTasks) && groupTasks.length > 0;
+  const lockEvidenceMissing = staleSource && !snapshotHasTasks;
 
   let nativeSession = null;
   let nativeApplied = false;
@@ -235,6 +242,14 @@ export async function enforceFocusLock({
         // sisa kunci, termasuk ketika semua tugas sudah disetujui pembuat.
         await clearOverdueWatchList();
       }
+
+      // Setelah data server memastikan tidak ada tugas terlambat, lapisan kunci
+      // native dilepas secara eksplisit. Tanpa langkah ini sisa `locked_active`
+      // di SharedPreferences dapat bertahan dan membuat aplikasi tetap
+      // terblokir walaupun daftar tugas di layar sudah kosong.
+      if (!staleSource && !shouldBeLocked) {
+        await stopLockedBlocking();
+      }
       nativeSession = await getNativeFocusSession();
       nativeApplied = true;
     } catch {
@@ -244,15 +259,19 @@ export async function enforceFocusLock({
     }
   }
 
-  const staleLocked = staleSource && persistedLocked;
+  const staleLocked = lockEvidenceMissing && persistedLocked;
   const nativeLocked = nativeApplied && nativeSession?.mode === FOCUS_MODES.locked;
 
-  // Kunci bersifat "lengket". Begitu JavaScript memastikan ada tugas terlambat
-  // yang belum disetujui, kunci tidak boleh turun hanya karena pembacaan lapis
-  // native belum tersinkron. Tanpa aturan ini, layar kunci sempat hilang lalu
-  // muncul lagi (berkedip) setiap kali rekonsiliasi berjalan, dan pengguna bisa
-  // menyelip di sela kedipan itu.
-  const locked = shouldBeLocked || staleLocked || nativeLocked;
+  // Kunci bersifat "lengket" HANYA ketika bukti dari server belum ada sama
+  // sekali (cache kosong). Begitu data yang memuat tugas diterima, hasil
+  // hitungan JavaScript adalah sumber kebenaran: bila tidak ada tugas terlambat,
+  // kunci harus lepas walaupun lapisan native belum tersinkron.
+  //
+  // Sebelumnya `staleLocked` dan `nativeLocked` di-OR tanpa syarat, sehingga
+  // status lama di AsyncStorage/SharedPreferences dapat menahan kunci selamanya
+  // setelah tugas disetujui. Akibatnya pengguna terjebak di layar kunci yang
+  // daftar tugasnya sudah kosong.
+  const locked = shouldBeLocked || staleLocked || (lockEvidenceMissing && nativeLocked);
   // Kunci paksa mengalahkan sesi timer; jika tidak ada kunci, sesi manual tetap
   // dilaporkan apa adanya agar layar Fokus Mode tidak salah menampilkannya.
   const mode = locked

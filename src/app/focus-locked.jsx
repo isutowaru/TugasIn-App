@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,6 +24,7 @@ import {
   hasAccessibilityPermission,
   isFocusBlockerAvailable,
   openAccessibilitySettings,
+  stopLockedBlocking,
 } from '../services/focusBlockerNative';
 
 function formatDeadline(deadline) {
@@ -63,6 +64,39 @@ export default function FocusLockedScreen() {
   useEffect(() => {
     recheck();
   }, [recheck]);
+
+  // Begitu pembuat proyek menyetujui tugas, kunci dilepas dan layar ini harus
+  // menutup sendiri. Sebelumnya tidak ada yang memindahkan pengguna keluar dari
+  // rute ini, sehingga ia tertinggal di layar kunci kosong tanpa tugas dan
+  // tanpa bisa kembali ke beranda karena tombol back memang ditahan.
+  useEffect(() => {
+    if (!ready || locked) return undefined;
+    if (!navigation.isFocused()) return undefined;
+
+    const timeout = setTimeout(() => {
+      router.replace('/(tabs)/home');
+    }, 350);
+
+    return () => clearTimeout(timeout);
+  }, [ready, locked, navigation]);
+
+  // Jaring pengaman untuk kondisi tidak konsisten: kunci masih dilaporkan aktif
+  // padahal data yang sudah final tidak memuat satu pun tugas terlambat. Berarti
+  // lapisan native masih tertinggal. Lepaskan sekali agar pengguna tidak
+  // terjebak di layar kunci yang daftar tugasnya kosong.
+  const healedRef = useRef(false);
+  useEffect(() => {
+    if (!ready || !locked || dataFromCache || overdueTasks.length > 0) {
+      healedRef.current = false;
+      return;
+    }
+    if (healedRef.current) return;
+    healedRef.current = true;
+    if (isFocusBlockerAvailable()) {
+      stopLockedBlocking().catch(() => {});
+    }
+    recheck();
+  }, [ready, locked, dataFromCache, overdueTasks.length, recheck]);
 
   // Tombol back perangkat ditelan selama layar ini yang sedang fokus, sehingga
   // pengguna tidak bisa keluar dari kunci. Handler didaftarkan setelah navigator
