@@ -175,6 +175,75 @@ sudah ada sebelumnya. APK release dibangun ulang (`assembleRelease`, bundel Metr
 `FocusBlockerAccessibilityService` terikat dengan `capabilities=8` dan tidak ada
 `FATAL` pada logcat.
 
+### 3.6 Aplikasi lain tetap terkunci setelah tugas disetujui
+
+**Masalah.** Perbaikan 3.5 membuat layar TugasIn kembali normal: layar kunci
+keluar sendiri ke beranda begitu tugas disetujui pembuat proyek. Namun
+Instagram/TikTok/Facebook tetap tertutup overlay. Jadi lapisan JavaScript sudah
+menyatakan bebas, sedangkan lapisan native masih memegang kunci.
+
+**Penyebab.** Pelepasan lapisan native masih digantungkan pada penanda cache:
+
+```js
+if (!staleSource && !shouldBeLocked) {
+  await stopLockedBlocking();
+}
+```
+
+`staleSource` berasal dari `snapshot.metadata.fromCache` yang diteruskan
+`subscribeToAssignedGroupTasks`. Nilai itu diambil dari listener yang dibuat
+tanpa opsi metadata:
+
+```js
+onSnapshot(groupsQuery, (snapshot) => { ... }, onError);
+```
+
+Tanpa `includeMetadataChanges`, Firestore hanya memanggil ulang listener ketika
+**isi** dokumen berubah. Perpindahan dari cache lokal ke data server yang isinya
+identik — kondisi normal saat aplikasi dibuka ulang dengan data yang sama —
+tidak menghasilkan emisi baru. Akibatnya `groupsFromCache` bertahan `true`
+sepanjang sesi, `fromCache` ikut `true`, dan `staleSource` selalu benar.
+
+Dengan `staleSource === true`, seluruh blok native dilewati: daftar pantau tidak
+diperbarui, `clearOverdueWatchList` tidak dipanggil, dan `stopLockedBlocking`
+tidak pernah dijalankan. Sisa `locked_active` beserta `watch_tasks` lama tetap
+tersimpan di `SharedPreferences`, lalu `reconcile` terjadwal milik layanan
+Aksesibilitas membaca ulang daftar basi itu setiap 30 detik dan memunculkan
+kembali overlay. Karena snapshot tetap memuat tugas, `lockEvidenceMissing`
+bernilai salah sehingga `locked` di JavaScript bernilai `false` — inilah sebabnya
+TugasIn tampak normal sementara aplikasi lain masih terblokir.
+
+**Perbaikan.**
+
+1. Pelepasan kunci kini ditentukan oleh **bukti positif**, bukan oleh penanda
+   cache. Syaratnya berubah dari `!staleSource` menjadi `!lockEvidenceMissing`
+   ([`focusGuard.js:262`](../../../src/services/focusGuard.js:262)). Cache yang
+   memuat tugas tetapi tidak satu pun terlambat sudah cukup menjadi bukti bahwa
+   persetujuan pembuat sudah diterima, sehingga `stopLockedBlocking()` pasti
+   dijalankan. Hanya cache yang benar-benar kosong yang tetap ambigu.
+2. Penulisan daftar pantau memakai syarat yang sama, sehingga
+   `setOverdueWatchList` dan `clearOverdueWatchList` tidak lagi terlewat ketika
+   `dataFromCache` tertinggal `true`
+   ([`focusGuard.js:239`](../../../src/services/focusGuard.js:239)).
+3. `subscribeToUserGroups` dan `subscribeToGroupTasks` kini memakai
+   `{ includeMetadataChanges: true }`
+   ([`groupService.js:101`](../../../src/services/groupService.js:101),
+   [`groupService.js:172`](../../../src/services/groupService.js:172)), sehingga
+   perpindahan cache → server selalu dilaporkan dan penanda `fromCache` dapat
+   terkoreksi sendiri tanpa menunggu perubahan isi dokumen.
+
+**Bukti.** `npx expo lint` tidak menambah masalah baru; 6 error
+`react-hooks/set-state-in-effect` yang tersisa tetap berasal dari berkas lain.
+APK release dibangun ulang dan dipasang pada emulator. Bundel Hermes di dalam
+APK diperiksa langsung: string `includeMetadataChanges`, `stopLockedBlocking`,
+`setOverdueWatchList`, `clearOverdueWatchList`, dan `reconcileLock` semuanya
+ditemukan pada `assets/index.android.bundle` (4.107.992 byte), sehingga kode
+perbaikan benar-benar ikut terkirim. Setelah aplikasi dijalankan, tidak ada
+entri `com.isutowaru.tugasin` pada buffer crash, `MainActivity` menjadi
+`topResumedActivity`, beranda tampil normal, dan `dumpsys window` tidak
+menunjukkan jendela overlay yang tertinggal. Layanan Aksesibilitas terikat
+dengan `capabilities=8`.
+
 ## 4. Kriteria Penerimaan
 
 | Kriteria | Bukti | Status |
@@ -185,6 +254,7 @@ sudah ada sebelumnya. APK release dibangun ulang (`assembleRelease`, bundel Metr
 | Anggota terkunci langsung diarahkan ke layar kunci saat membuka aplikasi | `FocusLockGate` memanggil `router.replace('/focus-locked')` untuk rute di luar daftar putih; lihat bagian 3.4 | Terpenuhi |
 | `Pending Review` tidak melepas kunci | `RELEASED_STATUS = 'Completed'` | Terpenuhi |
 | Kunci lepas hanya lewat persetujuan pembuat atau hilangnya keterlambatan | Satu-satunya jalur pelepasan adalah data server berubah | Terpenuhi |
+| Kunci native ikut lepas, bukan hanya layar TugasIn | `stopLockedBlocking` dipanggil setiap kali tidak ada tugas terlambat; lihat bagian 3.6 | Terpenuhi |
 | Penerima tugas tidak punya jalur UI maupun data untuk melepas kunci | Layar kunci hanya memuat aksi status tugas; `stopBlocking` hanya menghentikan timer | Terpenuhi |
 | Sesi manual dan kunci paksa dapat aktif bersamaan | `stopTimer` terpisah dari `stopLocked`; prioritas mode `locked` | Terpenuhi; **Perlu perangkat** |
 | Layar kunci menampilkan judul, deadline, status, dan langkah penyelesaian | Kartu tugas pada `focus-locked.jsx` | Terpenuhi |

@@ -92,18 +92,29 @@ export function subscribeToUserGroups(uid, onGroups, onError) {
     where('memberUids', 'array-contains', uid)
   );
 
-  return onSnapshot(groupsQuery, (snapshot) => {
-    try {
-      const groups = snapshot.docs
-        .map(toGroup)
-        .sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
-      // Penanda cache diteruskan agar pemanggil bisa membedakan data server
-      // dengan data lokal yang mungkin belum lengkap.
-      onGroups(groups, snapshot.metadata?.fromCache === true);
-    } catch (error) {
-      onError(error);
-    }
-  }, onError);
+  // `includeMetadataChanges` wajib aktif. Tanpa opsi ini Firestore hanya
+  // memanggil ulang listener ketika ISI dokumen berubah, sehingga perpindahan
+  // dari cache lokal ke data server tidak pernah dilaporkan bila isinya sama.
+  // Akibatnya penanda "dari cache" bisa tertinggal `true` sepanjang sesi, dan
+  // lapisan penegak kunci menganggap data selalu belum tepercaya — kunci di
+  // lapisan native pun tidak pernah dilepas walaupun tugas sudah disetujui.
+  return onSnapshot(
+    groupsQuery,
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      try {
+        const groups = snapshot.docs
+          .map(toGroup)
+          .sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
+        // Penanda cache diteruskan agar pemanggil bisa membedakan data server
+        // dengan data lokal yang mungkin belum lengkap.
+        onGroups(groups, snapshot.metadata?.fromCache === true);
+      } catch (error) {
+        onError(error);
+      }
+    },
+    onError
+  );
 }
 
 export function subscribeToUserInvitations(email, onInvitations, onError) {
@@ -156,16 +167,23 @@ export async function getGroup(groupId) {
 export function subscribeToGroupTasks(groupId, onTasks, onError) {
   const tasksQuery = query(getGroupTaskCollection(groupId), orderBy('createdAt', 'desc'));
 
-  return onSnapshot(tasksQuery, (snapshot) => {
-    try {
-      onTasks(
-        snapshot.docs.map(toGroupTask),
-        snapshot.metadata?.fromCache === true
-      );
-    } catch (error) {
-      onError(error);
-    }
-  }, onError);
+  // Lihat catatan pada `subscribeToUserGroups`: metadata ikut dipantau agar
+  // penanda cache terkoreksi begitu server menjawab.
+  return onSnapshot(
+    tasksQuery,
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      try {
+        onTasks(
+          snapshot.docs.map(toGroupTask),
+          snapshot.metadata?.fromCache === true
+        );
+      } catch (error) {
+        onError(error);
+      }
+    },
+    onError
+  );
 }
 
 export function subscribeToAssignedGroupTasks(uid, onTasks, onError) {

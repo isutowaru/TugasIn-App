@@ -216,6 +216,12 @@ export async function enforceFocusLock({
   // Snapshot dari cache lokal bisa belum memuat seluruh tugas, misalnya saat
   // perangkat offline. Daftar kosong pada kondisi ini bukan bukti bahwa tugas
   // sudah disetujui pembuat, jadi lapisan native tidak boleh ditimpa.
+  //
+  // Penanda `dataFromCache` sengaja TIDAK dipakai langsung sebagai penentu.
+  // `onSnapshot` tanpa `includeMetadataChanges` hanya memanggil ulang saat isi
+  // dokumen berubah, sehingga perpindahan cache → server dengan isi identik
+  // tidak selalu menghasilkan emisi baru. Akibatnya `dataFromCache` dapat
+  // tertinggal bernilai `true` sepanjang sesi walau data sudah dari server.
   const staleSource = Boolean(dataFromCache);
   const persistedLocked = previous?.locked === true;
   // Cache yang tetap memuat tugas adalah bukti positif: bila tidak satu pun dari
@@ -230,10 +236,11 @@ export async function enforceFocusLock({
 
   if (isFocusBlockerAvailable()) {
     try {
-      if (staleSource) {
-        // Biarkan daftar pantau dan kunci native apa adanya sampai data server
-        // benar-benar diterima. Rekonsiliasi terjadwal di sisi native tetap
-        // berjalan dan tidak bergantung pada pembaruan ini.
+      if (lockEvidenceMissing) {
+        // Tidak ada bukti apa pun: cache kosong dan belum pernah tersinkron.
+        // Biarkan daftar pantau dan kunci native apa adanya. Rekonsiliasi
+        // terjadwal di sisi native tetap berjalan dan tidak bergantung pada
+        // pembaruan ini.
       } else if (watchList.length > 0) {
         // Menyimpan daftar pantau sekaligus memicu rekonsiliasi di sisi native.
         await setOverdueWatchList(watchList, blockedPackages);
@@ -243,11 +250,16 @@ export async function enforceFocusLock({
         await clearOverdueWatchList();
       }
 
-      // Setelah data server memastikan tidak ada tugas terlambat, lapisan kunci
-      // native dilepas secara eksplisit. Tanpa langkah ini sisa `locked_active`
-      // di SharedPreferences dapat bertahan dan membuat aplikasi tetap
-      // terblokir walaupun daftar tugas di layar sudah kosong.
-      if (!staleSource && !shouldBeLocked) {
+      // Setelah tidak ada tugas terlambat menurut data yang layak dipercaya,
+      // lapisan kunci native dilepas secara eksplisit. Tanpa langkah ini sisa
+      // `locked_active` di SharedPreferences dapat bertahan dan membuat aplikasi
+      // lain tetap terblokir walaupun layar TugasIn sudah kembali normal.
+      //
+      // Syaratnya memakai `lockEvidenceMissing`, bukan `staleSource`. Sebelumnya
+      // syarat `!staleSource` membuat pelepasan tidak pernah dijalankan ketika
+      // penanda cache tertinggal `true`, sehingga overlay tetap muncul di
+      // Instagram/TikTok padahal tugas sudah disetujui pembuat proyek.
+      if (!lockEvidenceMissing && !shouldBeLocked) {
         await stopLockedBlocking();
       }
       nativeSession = await getNativeFocusSession();
