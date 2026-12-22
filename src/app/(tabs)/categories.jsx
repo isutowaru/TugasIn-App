@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View, Pressable } from 'react-native';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, EmptyState, Heading, Page } from '../../components/UI';
@@ -13,7 +13,13 @@ const info = [
   { icon: 'briefcase-outline', tint: C.success },
 ];
 export default function Categories() {
-  const { tasks } = useTasks();
+  const { tasks, loading, error } = useTasks();
+  if (loading) {
+    return <Page><Heading title="Kategori" subtitle="Memuat kategori" /><EmptyState loading title="Memuat data tugas..." description="Mohon tunggu sebentar." /></Page>;
+  }
+  if (error) {
+    return <Page><Heading title="Kategori" subtitle="Kategori tidak dapat dimuat" /><EmptyState icon="alert-circle-outline" title="Gagal memuat data" description={error} /></Page>;
+  }
   return (
     <Page>
       <Heading title="Kategori" subtitle="Kelompokkan tugas berdasarkan aktivitas" />
@@ -22,8 +28,13 @@ export default function Categories() {
         const count = categoryTasks.length;
         const done = categoryTasks.filter((task) => task.status === 'Completed').length;
         return (
-          <Pressable key={name} onPress={() => router.push({ pathname: '/(tabs)/tasks', params: { category: name } })} style={({ pressed }) => pressed && { opacity: .78 }}>
-            <Card style={{ flexDirection: 'row', alignItems: 'center', padding: 16 }}>
+            <Card
+              key={name}
+              onPress={() => router.push({ pathname: '/(tabs)/tasks', params: { category: name } })}
+              accessibilityLabel={`${name}, ${count} tugas, ${done} selesai`}
+              accessibilityHint="Lihat tugas dalam kategori ini"
+              style={{ flexDirection: 'row', alignItems: 'center', padding: 16 }}
+            >
               <View style={{ width: 50, height: 50, borderRadius: 17, backgroundColor: `${info[index].tint}18`, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name={info[index].icon} size={23} color={info[index].tint} />
               </View>
@@ -36,7 +47,6 @@ export default function Categories() {
               </View>
               <Ionicons name="chevron-forward" size={18} color={C.muted} style={{ marginLeft: 11 }} />
             </Card>
-          </Pressable>
         );
       })}
       {tasks.length === 0 ? <EmptyState icon="folder-open-outline" title="Kategori siap digunakan" description="Tugas yang kamu buat akan otomatis dikelompokkan di sini." /> : null}

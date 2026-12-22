@@ -1,12 +1,12 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { router } from 'expo-router';
-import { Card, Heading, Page } from '../../components/UI';
+import { Card, Heading, Page, useAppAlert } from '../../components/UI';
 import TaskForm from '../../components/TaskForm';
 import { useTasks } from '../../context/TaskContext';
 
 export default function AddTask() {
   const { addTask } = useTasks();
+  const showAlert = useAppAlert();
   return (
     <Page>
       <Heading title="Tambah Tugas" subtitle="Catat hal penting yang perlu diselesaikan" />
@@ -16,7 +16,7 @@ export default function AddTask() {
           onSubmit={async (task) => {
             const savedTask = await addTask(task);
             if (!savedTask) {
-              Alert.alert('Gagal menyimpan tugas', 'Tugas belum disimpan. Silakan coba lagi.');
+              showAlert('Gagal menyimpan tugas', 'Tugas belum disimpan. Periksa kembali lalu coba lagi.');
               return false;
             }
 

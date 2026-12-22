@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Field, Page } from '../../components/UI';
+import { Button, Card, Field, Page, useAppAlert } from '../../components/UI';
 import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
 
@@ -10,8 +10,9 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { setUser } = useTasks();
+  const showAlert = useAppAlert();
   const login = () => {
-    if (!email.includes('@') || password.length < 4) return Alert.alert('Periksa kembali', 'Masukkan email valid dan password minimal 4 karakter.');
+    if (!email.includes('@') || password.length < 4) return showAlert('Periksa kembali', 'Masukkan email valid dan password minimal 4 karakter.');
     setUser({ name: email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()), email });
     router.replace('/(tabs)/home');
   };
@@ -25,18 +26,21 @@ export default function Login() {
         <Text style={{ color: C.muted, fontSize: 13, marginTop: 6 }}>Atur tugas, selesaikan semua.</Text>
       </View>
       <Card style={{ padding: 20, marginBottom: 0 }}>
-        <Text style={{ color: C.text, fontSize: 22, fontWeight: '900', marginBottom: 5 }}>Selamat datang</Text>
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 22, fontWeight: '900', marginBottom: 5 }}>Selamat datang</Text>
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 21 }}>Masuk untuk melanjutkan produktivitasmu.</Text>
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="nama@email.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
         <Field label="Password" value={password} onChangeText={setPassword} placeholder="Masukkan password" secureTextEntry />
-        <Pressable onPress={() => router.push('/(auth)/forgot-password')} style={{ alignSelf: 'flex-end', marginTop: -4, marginBottom: 18 }}>
-          <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700' }}>Lupa password?</Text>
-        </Pressable>
+        <Button
+          title="Lupa password?"
+          textButton
+          onPress={() => router.push('/(auth)/forgot-password')}
+          style={{ alignSelf: 'flex-end', marginTop: -4, marginBottom: 18 }}
+        />
         <Button title="Masuk" icon="log-in-outline" onPress={login} />
       </Card>
-      <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 22 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 22 }}>
         <Text style={{ color: C.muted }}>Belum punya akun? </Text>
-        <Pressable onPress={() => router.push('/(auth)/register')}><Text style={{ color: C.primary, fontWeight: '800' }}>Daftar</Text></Pressable>
+        <Button title="Daftar" textButton onPress={() => router.push('/(auth)/register')} />
       </View>
     </Page>
   );
