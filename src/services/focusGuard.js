@@ -245,12 +245,23 @@ export async function enforceFocusLock({
   }
 
   const staleLocked = staleSource && persistedLocked;
-  const reason = nativeSession?.reason
-    || buildReason(overdueTasks)
-    || (staleLocked ? previous?.reason ?? '' : '');
-  const locked = nativeApplied
-    ? nativeSession?.mode === FOCUS_MODES.locked || staleLocked
-    : shouldBeLocked || staleLocked;
+  const nativeLocked = nativeApplied && nativeSession?.mode === FOCUS_MODES.locked;
+
+  // Kunci bersifat "lengket". Begitu JavaScript memastikan ada tugas terlambat
+  // yang belum disetujui, kunci tidak boleh turun hanya karena pembacaan lapis
+  // native belum tersinkron. Tanpa aturan ini, layar kunci sempat hilang lalu
+  // muncul lagi (berkedip) setiap kali rekonsiliasi berjalan, dan pengguna bisa
+  // menyelip di sela kedipan itu.
+  const locked = shouldBeLocked || staleLocked || nativeLocked;
+  // Kunci paksa mengalahkan sesi timer; jika tidak ada kunci, sesi manual tetap
+  // dilaporkan apa adanya agar layar Fokus Mode tidak salah menampilkannya.
+  const mode = locked
+    ? FOCUS_MODES.locked
+    : (nativeSession?.mode === FOCUS_MODES.timer ? FOCUS_MODES.timer : FOCUS_MODES.none);
+  const reason = locked
+    ? (buildReason(overdueTasks) || nativeSession?.reason
+      || (staleLocked ? previous?.reason ?? '' : ''))
+    : '';
 
   const nextState = {
     locked,
@@ -290,9 +301,9 @@ export async function enforceFocusLock({
     overdueTitles: nextState.overdueTitles,
     packages: blockedPackages,
     watchListSize: watchList.length,
-    reason: locked ? reason : '',
+    reason,
     titles: nativeSession?.titles ?? nextState.overdueTitles,
-    mode: nativeSession?.mode ?? (locked ? FOCUS_MODES.locked : FOCUS_MODES.none),
+    mode,
     nativeApplied,
     todayKey,
   };

@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  BackHandler,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { router, useNavigation } from 'expo-router';
 import { Button, Card, EmptyState, Heading, Page } from '../components/UI';
 import { C } from '../constants/theme';
 import { useTasks } from '../context/TaskContext';
@@ -43,6 +52,7 @@ export default function FocusLockedScreen() {
     recheck,
   } = useFocusGuard();
 
+  const navigation = useNavigation();
   const [busyKey, setBusyKey] = useState(null);
   const [expandedKey, setExpandedKey] = useState(null);
   const [note, setNote] = useState('');
@@ -53,6 +63,46 @@ export default function FocusLockedScreen() {
   useEffect(() => {
     recheck();
   }, [recheck]);
+
+  // Tombol back perangkat ditelan selama layar ini yang sedang fokus, sehingga
+  // pengguna tidak bisa keluar dari kunci. Handler didaftarkan setelah navigator
+  // sehingga dipanggil lebih dulu dan membatalkan pop bawaan.
+  useEffect(() => {
+    if (!locked) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => (
+      navigation.isFocused()
+    ));
+    return () => subscription.remove();
+  }, [locked, navigation]);
+
+  // Jalur kedua: menahan aksi GO_BACK/POP dari gestur maupun pemanggilan
+  // programatik. Aksi lain tetap dilewatkan agar rute yang diizinkan (misalnya
+  // persetujuan tugas kelompok) masih bisa dibuka.
+  useEffect(() => {
+    if (!locked) return undefined;
+    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
+      const type = event?.data?.action?.type;
+      if (type === 'GO_BACK' || type === 'POP' || type === 'POP_TO_TOP') {
+        event.preventDefault();
+      }
+    });
+    return unsubscribe;
+  }, [navigation, locked]);
+
+  // Kunci harus bertahan sampai pembuat proyek menyetujui, jadi status
+  // tersinkron disegarkan berkala dan setiap perangkat kembali ke depan. Tanpa
+  // ini, layar kunci bisa menampilkan data lama setelah persetujuan diterima.
+  useEffect(() => {
+    if (!locked) return undefined;
+    const interval = setInterval(() => { recheck(); }, 30 * 1000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') recheck();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [locked, recheck]);
 
   // Status perlindungan dibaca dari native secara asinkron supaya layar tidak
   // menjanjikan blokir saat izin Aksesibilitas sudah dicabut pengguna.

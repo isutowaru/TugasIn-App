@@ -1,7 +1,15 @@
-import React from 'react';
-import { Tabs } from 'expo-router';
+import React, { useEffect } from 'react';
+import { router, Tabs, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../constants/theme';
+import { useFocusGuard } from '../../context/FocusGuardContext';
+
+/**
+ * Selama kunci fokus aktif hanya tab Kelompok yang boleh dibuka, karena dari
+ * sana pembuat proyek menyetujui tugas yang melepas kunci. Tab lain langsung
+ * dialihkan agar tab bar tidak menjadi jalan pintas keluar dari kunci.
+ */
+const LOCK_ALLOWED_TAB = 'groups';
 
 const icons = {
   home: ['home', 'home-outline'],
@@ -13,6 +21,15 @@ const icons = {
 };
 
 export default function TabLayout() {
+  const { locked } = useFocusGuard();
+  const segments = useSegments();
+  const activeTab = segments[1];
+
+  useEffect(() => {
+    if (!locked || !activeTab || activeTab === LOCK_ALLOWED_TAB) return;
+    router.replace(`/(tabs)/${LOCK_ALLOWED_TAB}`);
+  }, [locked, activeTab]);
+
   return (
     <Tabs screenOptions={({ route }) => ({
       headerShown: false,
