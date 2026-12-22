@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
-import { Button, Chip, Field, Label } from './UI';
+import { View } from 'react-native';
+import { Button, Chip, Field, Label, useAppAlert } from './UI';
 import { C, categories, defaultPriority, priorities, priorityColors, statuses } from '../constants/theme';
 import { getLocalDateKey, isValidCalendarDate } from '../utils/date';
 
 const statusTints = { 'To Do': C.warning, 'In Progress': C.primary, Completed: C.success };
 
 export default function TaskForm({ initial, submitLabel, onSubmit }) {
+  const showAlert = useAppAlert();
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
   const [deadline, setDeadline] = useState(initial?.deadline || getLocalDateKey());
@@ -18,9 +19,9 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
 
   const submit = async () => {
     if (submittingRef.current) return;
-    if (!title.trim()) return Alert.alert('Judul diperlukan', 'Isi judul tugas terlebih dahulu.');
-    if (typeof deadline !== 'string' || !deadline.trim()) return Alert.alert('Deadline diperlukan', 'Isi tanggal deadline tugas terlebih dahulu.');
-    if (!isValidCalendarDate(deadline)) return Alert.alert('Tanggal tidak valid', 'Gunakan tanggal kalender valid dengan format YYYY-MM-DD.');
+    if (!title.trim()) return showAlert('Judul diperlukan', 'Isi judul tugas terlebih dahulu.');
+    if (typeof deadline !== 'string' || !deadline.trim()) return showAlert('Deadline diperlukan', 'Isi tanggal deadline tugas terlebih dahulu.');
+    if (!isValidCalendarDate(deadline)) return showAlert('Tanggal tidak valid', 'Gunakan tanggal kalender valid dengan format YYYY-MM-DD.');
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -35,7 +36,7 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
         status,
       });
     } catch {
-      Alert.alert('Gagal menyimpan tugas', 'Terjadi kesalahan saat menyimpan tugas. Silakan coba lagi.');
+      showAlert('Gagal menyimpan tugas', 'Tugas belum disimpan. Periksa kembali lalu coba lagi.');
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -58,7 +59,15 @@ export default function TaskForm({ initial, submitLabel, onSubmit }) {
       {choices('Kategori', categories, category, setCategory)}
       {choices('Prioritas', priorities, priority, setPriority, priorityColors)}
       {choices('Status', statuses, status, setStatus, statusTints)}
-      <Button title={submitLabel} icon="checkmark" onPress={submitting ? undefined : submit} style={{ marginTop: 2 }} />
+      <Button
+        title={submitLabel}
+        icon="checkmark"
+        onPress={submit}
+        loading={submitting}
+        disabled={submitting}
+        loadingText="Menyimpan..."
+        style={{ marginTop: 2 }}
+      />
     </View>
   );
 }
