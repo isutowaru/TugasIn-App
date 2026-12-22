@@ -117,7 +117,10 @@ di-inline ke bundle. `.env` sengaja di-gitignore, tetapi di-whitelist oleh
 `.easignore` agar tetap ikut terunggah ke EAS. Tanpa variabel ini aplikasi
 berjalan tanpa Firebase sehingga data kelompok tidak tersedia.
 
-### Cara C — build lokal manual
+### Cara C — build lokal manual (sudah terbukti berhasil)
+
+Jalur ini sudah diverifikasi berhasil pada proyek ini (Windows 11, JDK 25 dari
+Android Studio, Gradle 9.4.1, Android SDK platform 37, build-tools 37.0.0).
 
 ```bash
 cd android
@@ -128,17 +131,65 @@ APK ada di `android/app/build/outputs/apk/release/app-release.apk`. Build ini
 memakai `debug.keystore` bawaan; cukup untuk pengujian sendiri, tidak untuk
 distribusi ke Play Store.
 
+Secara bawaan `assembleRelease` mengikuti `reactNativeArchitectures` di
+`android/gradle.properties` sehingga APK berisi empat ABI (arm64-v8a,
+armeabi-v7a, x86, x86_64) dan berukuran sekitar 89 MB. Untuk HP saja, batasi ABI
+ke ARM agar APK jauh lebih kecil (sekitar 46 MB):
+
+```bash
+cd android
+gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+```
+
+Nilai `-PreactNativeArchitectures` di command line menang atas
+`reactNativeArchitectures` di `gradle.properties`, jadi cukup tambahkan flag itu
+tanpa mengubah file apa pun.
+
+### APK siap pasang
+
+Dua APK hasil build lokal yang sudah diverifikasi dan diuji:
+
+| Berkas | Ukuran | ABI | Pakai untuk |
+| --- | --- | --- | --- |
+| `TugasIn-App/TugasIn-release-arm.apk` | 46 MB | arm64-v8a, armeabi-v7a | **HP fisik** (paling praktis) |
+| `TugasIn-App/TugasIn-release.apk` | 89 MB | arm64-v8a, armeabi-v7a, x86, x86_64 | emulator + HP |
+
+Keduanya adalah `com.isutowaru.tugasin` versi 1.0.0 (versionCode 1),
+`targetSdkVersion` 36, dan ditandatangani `debug.keystore`. Pasang salah satu
+saja; memasang yang lain dengan `adb install -r` akan menimpa yang pertama
+karena `applicationId` sama.
+
 ### Kendala build lokal di Windows
 
-Bila folder proyek berada di path panjang (misalnya
-`D:\New folder (3)\TugasIn-App`), build lokal dapat gagal pada tahap CMake/ninja
-dengan pesan `Filename longer than 260 characters` atau `ninja: error: mkdir(...)`.
-Penyebabnya codegen C++ React Native menghasilkan path objek lebih dari 260
-karakter, dan `ninja` 1.10 bawaan CMake 3.22 dari Android SDK belum mendukung
-long path Windows walaupun `LongPathsEnabled` sudah aktif. Memindahkan proyek ke
-path pendek (contoh `D:\ti`) belum tentu cukup: pada pengujian terakhir tahap
-codegen C++ tetap gagal dengan `ninja: error: mkdir(... No such file or
-directory)`. Bila hal ini terjadi, gunakan Cara B (build cloud EAS).
+Bagian ini hanya berlaku bila build gagal. Pada percobaan terakhir build lokal
+justru sukses dari path `D:\New folder (3)\TugasIn-App`.
+
+Bila folder proyek berada di path panjang, build lokal dapat gagal pada tahap
+CMake/ninja dengan pesan `Filename longer than 260 characters` atau
+`ninja: error: mkdir(...)`. Penyebabnya codegen C++ React Native menghasilkan
+path objek lebih dari 260 karakter, dan `ninja` 1.10 bawaan CMake 3.22 dari
+Android SDK belum mendukung long path Windows walaupun `LongPathsEnabled` sudah
+aktif. Memindahkan proyek ke path pendek (contoh `D:\ti`) belum tentu cukup.
+Bila hal ini terjadi, gunakan Cara B (build cloud EAS).
+
+### Memasang APK ke HP
+
+**Lewat kabel USB** (paling cepat):
+
+```bash
+adb install -r "TugasIn-App\TugasIn-release-arm.apk"
+```
+
+**Tanpa kabel:** kirim `TugasIn-release-arm.apk` ke HP (USB mode MTP, Google
+Drive, atau chat ke diri sendiri), ketuk berkasnya di aplikasi Files, lalu
+izinkan "Instal aplikasi tidak dikenal" untuk aplikasi pembuka berkas tersebut.
+
+Jika muncul `INSTALL_FAILED_UPDATE_INCOMPLETE`, aplikasi versi lama dengan tanda
+tangan berbeda masih terpasang; hapus dulu:
+
+```bash
+adb uninstall com.isutowaru.tugasin
+```
 
 ### Setelah aplikasi terpasang di HP
 

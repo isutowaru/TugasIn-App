@@ -29,18 +29,19 @@ memerlukan bukti perangkat ditandai **Perlu perangkat** pada kolom Status.
 | Status `Pending Review` | Tetap terkunci | `RELEASED_STATUS` hanya `'Completed'`, sehingga `Pending Review` tetap masuk `getOverdueGroupTasks`; layar kunci menampilkan teks "Menunggu persetujuan pembuat proyek" tanpa aksi pelepas ([`focusGuard.js:20`](../../../src/services/focusGuard.js:20)) | Sesuai |
 | Owner menyetujui sampai `Completed` | Terkunci dilepas tanpa interaksi tambahan | Snapshot Firestore baru → `buildWatchList` mengeluarkan tugas `Completed` → bila daftar pantau kosong, `clearOverdueWatchList` dipanggil yang berujung pada `stopLocked` ([`FocusBlockerState.kt:174`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerState.kt:174)) | Sesuai secara statis; **Perlu perangkat** |
 | Owner mengembalikan ke `In Progress` | Terkunci kembali | Status tidak lagi `Completed` → kembali masuk `watchList` → `reconcile` menulis ulang `locked_active` | Sesuai secara statis; **Perlu perangkat** |
-| Owner memperpanjang deadline ke depan | Terkunci dilepas | `buildWatchList` hanya memuat tugas dengan `deadline` lewat, sehingga deadline baru mengeluarkan tugas dari daftar pantau ([`focusGuard.js:90`](../../../src/services/focusGuard.js:90)) | Sesuai |
+| Owner memperpanjang deadline ke depan | Terkunci dilepas | Daftar pantau memang memuat semua tugas belum selesai agar kunci bisa aktif sendiri saat tengah malam, tetapi `reconcile` hanya mengunci bila ada tugas dengan `deadline` sudah lewat; deadline baru tidak lagi memenuhi syarat itu sehingga `locked_active` tidak ditulis dan `stopLocked` dipanggil ([`focusGuard.js:90`](../../../src/services/focusGuard.js:90), [`FocusBlockerState.kt:211`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerState.kt:211)) | Sesuai |
 | Anggota dikeluarkan dari proyek | Terkunci dilepas | `subscribeToAssignedGroupTasks` menghapus langganan dan entri `tasksByGroupId` untuk grup yang hilang, termasuk `tasksFromCacheByGroupId` ([`groupService.js:219`](../../../src/services/groupService.js:219)) | Sesuai |
-| Aplikasi dibuka setelah deadline, app tertutup semalaman | Kunci tetap terpasang lewat watch list native | Daftar pantau disimpan di `SharedPreferences` dan dievaluasi ulang oleh `scheduleReconcile` serta `TYPE_WINDOW_STATE_CHANGED` tanpa perlu JS berjalan ([`FocusBlockerAccessibilityService.kt:108`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:108)) | **Perlu perangkat** |
-| Buka Instagram saat terkunci | Overlay muncul, hanya tombol kembali ke beranda | `onAccessibilityEvent` membandingkan `currentPackage` dengan `blockedPackages`; mode `locked` merender judul "Mode fokus terkunci" dan tombol "Buka TugasIn" ([`FocusBlockerAccessibilityService.kt:144`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:144)) | **Perlu perangkat** |
+| Aplikasi dibuka setelah deadline, app tertutup semalaman | Kunci tetap terpasang lewat watch list native | Daftar pantau disimpan di `SharedPreferences` dan dievaluasi ulang oleh `scheduleReconcile` serta `TYPE_WINDOW_STATE_CHANGED` tanpa perlu JS berjalan; lihat bagian 3.3 ([`FocusBlockerAccessibilityService.kt:86`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:86)) | **Perlu perangkat** |
+| Buka Instagram saat terkunci | Overlay muncul, hanya tombol kembali ke beranda | `onAccessibilityEvent` menyimpan `foregroundPackage` lalu memanggil `syncOverlay`, yang membandingkannya dengan `session["packages"]`; mode `locked` merender judul "Mode fokus terkunci" dan tombol "Buka TugasIn" ([`FocusBlockerAccessibilityService.kt:106`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:106)) | **Perlu perangkat** |
 | Izin Accessibility dicabut | Overlay tidak muncul, aplikasi menampilkan peringatan | `hasAccessibilityPermission` mengembalikan `false` → `protection` menjadi `revoked` → kartu peringatan "Perlindungan aplikasi sedang tidak aktif" beserta tombol menuju Setelan ([`focus-locked.jsx:200`](../../../src/app/focus-locked.jsx:200)) | Sesuai secara statis; **Perlu perangkat** |
 | Perangkat offline | Kunci tetap aktif, layar kunci menjelaskan perlunya koneksi | Lihat bagian 3.1; snapshot dari cache tidak lagi melepas kunci, dan layar kunci menjelaskan kebutuhan koneksi | Sesuai |
 | Sesi manual berjalan saat kunci aktif | Kedua lapis tidak saling menghapus, overlay tetap muncul | `stopBlocking` hanya memanggil `stopTimer`, sedangkan `reconcile` dan `refreshExpiry` berhenti lebih awal saat `MODE_LOCKED`; `getSession` memprioritaskan `locked` di atas `timer` ([`FocusBlockerState.kt:85`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerState.kt:85)) | Sesuai secara statis; **Perlu perangkat** |
 
 ## 3. Temuan dan Perbaikan Selama Verifikasi
 
-Verifikasi statis menemukan dua celah nyata pada skenario offline. Keduanya
-sudah diperbaiki, bukan sekadar dicatat.
+Verifikasi statis menemukan empat celah nyata: dua pada skenario offline
+(bagian 3.1 dan 3.2) serta dua pada penegakan kunci (bagian 3.3 dan 3.4).
+Keduanya sudah diperbaiki, bukan sekadar dicatat.
 
 ### 3.1 Kegagalan muat data tidak boleh melepas kunci
 
@@ -84,12 +85,56 @@ tugas kosong akibat cache kini dibedakan dari daftar kosong yang benar-benar
 tidak ada tugas terlambat, lengkap dengan ikon `cloud-offline-outline`
 ([`focus-locked.jsx:242`](../../../src/app/focus-locked.jsx:242)).
 
+### 3.3 Kunci yang baru aktif tidak menutup aplikasi yang sudah terbuka
+
+**Masalah.** Kunci hanya diperiksa ketika ada perpindahan jendela
+(`TYPE_WINDOW_STATE_CHANGED`). Bila pengguna sudah berada di Instagram ketika
+kunci aktif — misalnya tengah malam lewat, snapshot Firestore baru tiba, atau
+pembuat proyek mengembalikan tugas ke `In Progress` — tidak ada perpindahan
+jendela yang memicu pemeriksaan. Overlay baru muncul setelah pengguna berpindah
+aplikasi, sehingga ada jendela waktu ketika aplikasi terlarang tetap dapat
+dipakai meski kunci sudah tercatat aktif.
+
+**Perbaikan.**
+
+1. Layanan menyimpan paket yang sedang berada di depan sebagai
+   `foregroundPackage` pada setiap perpindahan jendela
+   ([`FocusBlockerAccessibilityService.kt:62`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:62)).
+2. Penyelarasan overlay dipindahkan ke satu fungsi `syncOverlay()` yang membaca
+   sesi terkini, membandingkan `packages` dengan `foregroundPackage`, lalu
+   memanggil `showOverlay` atau `hideOverlay`
+   ([`FocusBlockerAccessibilityService.kt:106`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:106)).
+3. `syncOverlay()` kini dipanggil dari dua tempat: perpindahan jendela dan
+   `refreshState()`, sehingga setiap penulisan `SharedPreferences` dari sisi
+   JavaScript — termasuk `setOverdueWatchList` dan `reconcile` — langsung
+   menutup aplikasi yang sedang terbuka
+   ([`FocusBlockerAccessibilityService.kt:86`](../../../modules/focus-blocker/android/src/main/java/expo/modules/focusblocker/FocusBlockerAccessibilityService.kt:86)).
+   Sebelumnya `refreshState()` hanya menyegarkan overlay bila `overlay != null`.
+
+### 3.4 Tidak ada pemaksaan rute ke layar kunci
+
+**Masalah.** Spesifikasi menuntut anggota yang terkunci langsung melihat layar
+kunci. Implementasi lama hanya menampilkan spanduk di beranda. Anggota yang
+membuka aplikasi lalu menekan tab lain tetap dapat memakai aplikasi seperti
+biasa, dan tidak pernah diarahkan ke daftar tugas yang harus diselesaikan.
+
+**Perbaikan.** Ditambahkan `FocusLockGate` di akar layout yang memantau
+`locked` dan `ready` dari `useFocusGuard`, lalu memanggil
+`router.replace('/focus-locked')` bila rute aktif tidak termasuk daftar putih
+([`_layout.jsx:20`](../../../src/app/_layout.jsx:20)). Daftar putih sengaja
+memuat `focus-locked`, `focus`, `group`, dan tab `groups` agar pembuat proyek —
+yang juga dapat terkena kunci pada tugasnya sendiri — tetap dapat membuka
+proyek dan menyetujui tugas, satu-satunya jalur pelepasan kunci
+([`_layout.jsx:17`](../../../src/app/_layout.jsx:17)).
+
 ## 4. Kriteria Penerimaan
 
 | Kriteria | Bukti | Status |
 |---|---|---|
 | Tugas lewat deadline dan bukan `Completed` memicu kunci tanpa aksi pengguna | Efek penegakan berjalan otomatis saat `groupTasks` berubah | Terpenuhi |
 | Pemblokiran berlaku saat TugasIn tidak dibuka | Daftar pantau dievaluasi oleh layanan Aksesibilitas dan `scheduleReconcile` | Terpenuhi; **Perlu perangkat** |
+| Kunci yang baru aktif langsung menutup aplikasi yang sudah terbuka | `syncOverlay` dipanggil dari `refreshState` dan `onAccessibilityEvent`; lihat bagian 3.3 | Terpenuhi secara statis; **Perlu perangkat** |
+| Anggota terkunci langsung diarahkan ke layar kunci saat membuka aplikasi | `FocusLockGate` memanggil `router.replace('/focus-locked')` untuk rute di luar daftar putih; lihat bagian 3.4 | Terpenuhi |
 | `Pending Review` tidak melepas kunci | `RELEASED_STATUS = 'Completed'` | Terpenuhi |
 | Kunci lepas hanya lewat persetujuan pembuat atau hilangnya keterlambatan | Satu-satunya jalur pelepasan adalah data server berubah | Terpenuhi |
 | Penerima tugas tidak punya jalur UI maupun data untuk melepas kunci | Layar kunci hanya memuat aksi status tugas; `stopBlocking` hanya menghentikan timer | Terpenuhi |
@@ -112,9 +157,15 @@ Dijalankan pada Android development build (`npx expo run:android` atau
    Instagram dibuka.
 2. Tutup paksa aplikasi, ubah tanggal perangkat melewati tengah malam, lalu buka
    Instagram tanpa membuka TugasIn. Overlay harus tetap muncul.
-3. Setujui tugas dari akun pembuat sampai `Completed`. Overlay harus hilang tanpa
+3. Biarkan Instagram tetap di depan layar, lalu aktifkan kunci dari sisi data
+   (mis. minta pembuat proyek mengubah status tugas sehingga daftar pantau
+   berubah). Overlay harus muncul tanpa perlu berpindah aplikasi lebih dulu.
+4. Setujui tugas dari akun pembuat sampai `Completed`. Overlay harus hilang tanpa
    interaksi tambahan pada perangkat anggota.
-4. Cabut izin Aksesibilitas, lalu buka layar kunci. Peringatan perlindungan tidak
+5. Cabut izin Aksesibilitas, lalu buka layar kunci. Peringatan perlindungan tidak
    aktif harus tampil dan overlay tidak muncul.
-5. Aktifkan mode pesawat pada perangkat anggota, lalu buka ulang aplikasi. Kunci
+6. Aktifkan mode pesawat pada perangkat anggota, lalu buka ulang aplikasi. Kunci
    harus tetap tampil beserta penjelasan kebutuhan koneksi.
+7. Dalam keadaan terkunci, buka aplikasi lalu pilih tab `Beranda` atau `Tugas`.
+   Aplikasi harus langsung berpindah ke layar kunci. Tab `Grup` dan layar proyek
+   harus tetap dapat dibuka agar pembuat proyek dapat menyetujui tugas.

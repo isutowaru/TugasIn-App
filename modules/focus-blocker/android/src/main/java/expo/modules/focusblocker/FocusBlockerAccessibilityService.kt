@@ -31,6 +31,14 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
   private var reconcileCallback: Runnable? = null
 
   /**
+   * Paket aplikasi yang terakhir kali menjadi jendela aktif. Disimpan agar
+   * kunci yang baru aktif — misalnya tepat tengah malam sementara pengguna
+   * sedang membuka Instagram — langsung menutup aplikasi tersebut tanpa
+   * menunggu pengguna berpindah aplikasi lebih dulu.
+   */
+  private var foregroundPackage: String? = null
+
+  /**
    * Mencegah rekursi: `reconcile` menulis SharedPreferences, dan penulisan itu
    * memicu listener di bawah. Tanpa penjaga ini, penyegaran status akan
    * memanggil dirinya sendiri tanpa henti.
@@ -54,20 +62,8 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
-    val currentPackage = event.packageName?.toString()
-    val session = FocusBlockerState.getSession(this)
-    if (session["active"] != true) {
-      hideOverlay()
-      return
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    val blockedPackages = session["packages"] as List<String>
-    if (currentPackage != null && blockedPackages.contains(currentPackage)) {
-      showOverlay(session)
-    } else {
-      hideOverlay()
-    }
+    foregroundPackage = event.packageName?.toString()
+    syncOverlay()
   }
 
   override fun onInterrupt() {
@@ -93,15 +89,34 @@ class FocusBlockerAccessibilityService : AccessibilityService() {
     try {
       FocusBlockerState.reconcile(this)
       refreshExpiry()
-
-      // Overlay yang sedang tampil harus mencerminkan daftar tugas terbaru.
-      if (overlay != null) {
-        val session = FocusBlockerState.getSession(this)
-        hideOverlay()
-        if (session["active"] == true) showOverlay(session)
-      }
+      syncOverlay()
     } finally {
       refreshing = false
+    }
+  }
+
+  /**
+   * Menyelaraskan overlay dengan paket yang sedang terbuka dan sesi terkini.
+   *
+   * Dipanggil saat perpindahan jendela dan setiap rekonsiliasi berkala. Karena
+   * pembaruan dari JavaScript hanya menulis SharedPreferences, penyelarasan di
+   * sini membuat kunci yang baru aktif tetap menutup aplikasi yang sudah
+   * terbuka, bukan hanya aplikasi yang dibuka setelah kunci aktif.
+   */
+  private fun syncOverlay() {
+    val session = FocusBlockerState.getSession(this)
+    if (session["active"] != true) {
+      hideOverlay()
+      return
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    val blockedPackages = (session["packages"] as? List<String>).orEmpty()
+    val currentPackage = foregroundPackage
+    if (currentPackage != null && blockedPackages.contains(currentPackage)) {
+      showOverlay(session)
+    } else {
+      hideOverlay()
     }
   }
 
