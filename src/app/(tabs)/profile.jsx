@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,11 +9,20 @@ import { getAuthErrorMessage } from '../../services/auth';
 
 export default function Profile() {
   const { user, signOut } = useTasks();
+  const signingOutRef = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
+
   const handleSignOut = async () => {
+    if (signingOutRef.current) return;
+
+    signingOutRef.current = true;
+    setSigningOut(true);
     try {
       await signOut();
       router.replace('/(auth)/login');
     } catch (error) {
+      signingOutRef.current = false;
+      setSigningOut(false);
       Alert.alert('Tidak bisa keluar', getAuthErrorMessage(error));
     }
   };
@@ -40,7 +49,13 @@ export default function Profile() {
       {row('create-outline', 'Edit profil', () => router.push('/profile/edit'))}
       {row('settings-outline', 'Pengaturan', () => router.push('/profile/settings'))}
       {row('help-circle-outline', 'Bantuan', () => router.push('/profile/help'))}
-      <Button title="Keluar" icon="log-out-outline" outline onPress={() => { void handleSignOut(); }} style={{ marginTop: 10 }} />
+      <Button
+        title={signingOut ? 'Sedang keluar...' : 'Keluar'}
+        icon="log-out-outline"
+        outline
+        onPress={signingOut ? undefined : () => { void handleSignOut(); }}
+        style={{ marginTop: 10 }}
+      />
     </Page>
   );
 }
