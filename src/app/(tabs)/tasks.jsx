@@ -4,12 +4,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Chip, EmptyState, Heading, Page } from '../../components/UI';
 import TaskCard from '../../components/TaskCard';
-import { C, categories } from '../../constants/theme';
+import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
 
 const filters = ['All', 'To Do', 'In Progress', 'Completed'];
 export default function Tasks() {
-  const { tasks } = useTasks();
+  const { tasks, categories, updateTask } = useTasks();
   const params = useLocalSearchParams();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
@@ -46,7 +46,14 @@ export default function Tasks() {
         {categories.map((value) => <Chip key={value} label={value} active={category === value} onPress={() => setCategory(category === value ? '' : value)} />)}
         <Chip label="Reset Filter" active={false} onPress={resetFilters} />
       </View>
-      {list.map((task) => <TaskCard key={task.id} task={task} onPress={() => router.push(`/task/${task.id}`)} />)}
+      {list.map((task) => (
+        <TaskCard
+          key={task.id}
+          task={task}
+          onPress={() => router.push(`/task/${task.id}`)}
+          onStatusChange={updateTask}
+        />
+      ))}
       {list.length === 0 ? (
         <EmptyState
           icon={tasks.length ? 'search-outline' : 'clipboard-outline'}

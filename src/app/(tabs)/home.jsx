@@ -9,12 +9,22 @@ import { useTasks } from '../../context/TaskContext';
 import { isValidCalendarDate } from '../../utils/date';
 
 export default function Home() {
-  const { tasks, user, loading, error } = useTasks();
-  const done = tasks.filter((task) => task.status === 'Completed').length;
-  const pending = tasks.length - done;
-  const percent = tasks.length ? Math.round(done / tasks.length * 100) : 0;
+  const {
+    tasks,
+    groupTasks,
+    groupTaskLoading,
+    groupTaskError,
+    user,
+    updateTask,
+    loading,
+    error,
+  } = useTasks();
+  const allTasks = useMemo(() => [...tasks, ...groupTasks], [tasks, groupTasks]);
+  const done = allTasks.filter((task) => task.status === 'Completed').length;
+  const pending = allTasks.length - done;
+  const percent = allTasks.length ? Math.round(done / allTasks.length * 100) : 0;
   const upcoming = useMemo(
-    () => tasks
+    () => allTasks
       .filter((task) =>
         task.status !== 'Completed'
         && typeof task.deadline === 'string'
@@ -22,18 +32,18 @@ export default function Home() {
       )
       .sort((a, b) => a.deadline.localeCompare(b.deadline))
       .slice(0, 3),
-    [tasks]
+    [allTasks]
   );
   const now = new Date();
   const greeting = now.getHours() < 11 ? 'Selamat pagi,' : now.getHours() < 15 ? 'Selamat siang,' : now.getHours() < 19 ? 'Selamat sore,' : 'Selamat malam,';
   const date = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
   const stats = [
-    { label: 'Total tugas', value: tasks.length, icon: 'layers-outline', color: C.primary },
+    { label: 'Total tugas', value: allTasks.length, icon: 'layers-outline', color: C.primary },
     { label: 'Selesai', value: done, icon: 'checkmark-circle-outline', color: C.success },
     { label: 'Belum selesai', value: pending, icon: 'time-outline', color: C.warning },
   ];
 
-  if (loading) {
+  if (loading || groupTaskLoading) {
     return (
       <Page>
         <Heading title="Dashboard" subtitle="Memuat ringkasan tugas" />
@@ -71,6 +81,14 @@ export default function Home() {
         </View>
       </View>
 
+      {groupTaskError ? (
+        <Card style={{ borderColor: C.danger }}>
+          <Text style={{ color: C.danger, fontSize: 12, lineHeight: 18 }}>
+            Tugas kelompok tidak dapat dimuat: {groupTaskError}
+          </Text>
+        </Card>
+      ) : null}
+
       <Card style={{ backgroundColor: C.primary, borderColor: C.primary, padding: 20, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View>
@@ -84,7 +102,7 @@ export default function Home() {
         <View style={{ height: 8, backgroundColor: '#8294FF', borderRadius: 9, marginTop: 17, overflow: 'hidden' }}>
           <View style={{ height: '100%', width: `${percent}%`, backgroundColor: C.white, borderRadius: 9 }} />
         </View>
-        <Text style={{ color: '#E4E8FF', fontSize: 12, marginTop: 9 }}>{done} dari {tasks.length} tugas sudah diselesaikan</Text>
+        <Text style={{ color: '#E4E8FF', fontSize: 12, marginTop: 9 }}>{done} dari {allTasks.length} tugas sudah diselesaikan</Text>
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 9, marginTop: 13, marginBottom: 27 }}>
@@ -99,15 +117,33 @@ export default function Home() {
         ))}
       </View>
 
+      <Button
+        title="Buka Fokus Mode"
+        icon="timer-outline"
+        outline
+        onPress={() => router.push('/focus')}
+        style={{ marginBottom: 20 }}
+      />
+
       <Heading title="Tugas mendatang" subtitle="Tenggat terdekat yang perlu diperhatikan" right={<Pressable onPress={() => router.push('/(tabs)/tasks')}><Text style={{ color: C.primary, fontSize: 12, fontWeight: '800' }}>Lihat semua</Text></Pressable>} />
-      {upcoming.map((task) => <TaskCard key={task.id} task={task} onPress={() => router.push(`/task/${task.id}`)} />)}
+      {upcoming.map((task) => (
+        <TaskCard
+          key={task.groupId ? `${task.groupId}-${task.id}` : task.id}
+          task={task}
+          caption={task.groupName ? `Kelompok: ${task.groupName}` : undefined}
+          onPress={() => router.push(task.groupId
+            ? `/group/${task.groupId}/task/${task.id}`
+            : `/task/${task.id}`)}
+          onStatusChange={task.groupId ? undefined : updateTask}
+        />
+      ))}
       {upcoming.length === 0 ? (
         <EmptyState
-          icon={tasks.length === 0 ? 'clipboard-outline' : done === tasks.length ? 'checkmark-done-outline' : 'calendar-outline'}
-          title={tasks.length === 0 ? 'Belum ada tugas' : done === tasks.length ? 'Semua tugas selesai!' : 'Belum ada tugas mendatang'}
-          description={tasks.length === 0
+          icon={allTasks.length === 0 ? 'clipboard-outline' : done === allTasks.length ? 'checkmark-done-outline' : 'calendar-outline'}
+          title={allTasks.length === 0 ? 'Belum ada tugas' : done === allTasks.length ? 'Semua tugas selesai!' : 'Belum ada tugas mendatang'}
+          description={allTasks.length === 0
             ? 'Tambahkan tugas pertamamu dan mulai atur aktivitas dengan lebih terarah.'
-            : done === tasks.length
+            : done === allTasks.length
               ? 'Keren, kamu sudah menyelesaikan semua tugas.'
               : 'Tidak ada tugas aktif dengan deadline kalender yang valid.'}
         />

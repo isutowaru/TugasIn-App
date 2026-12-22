@@ -7,7 +7,7 @@ import { useTasks } from '../../../context/TaskContext';
 
 export default function EditTask() {
   const { id } = useLocalSearchParams();
-  const { tasks, updateTask } = useTasks();
+  const { tasks, updateTask, addCategory, categories } = useTasks();
   const task = tasks.find((item) => item.id === id);
   if (!task) return <Page><Heading title="Tugas tidak ditemukan" /><Button title="Kembali" icon="arrow-back" onPress={() => router.back()} /></Page>;
   return (
@@ -16,6 +16,8 @@ export default function EditTask() {
       <Card style={{ padding: 18 }}>
         <TaskForm
           initial={task}
+          categories={categories}
+          onAddCategory={addCategory}
           submitLabel="Simpan perubahan"
           onSubmit={async (changes) => {
             const updatedTask = await updateTask(task.id, changes);

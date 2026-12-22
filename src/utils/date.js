@@ -59,6 +59,15 @@ function createLocalDate(year, monthIndex, day) {
   return date;
 }
 
+export function parseLocalDateKey(dateString) {
+  if (!isValidCalendarDate(dateString)) {
+    return null;
+  }
+
+  const [year, month, day] = dateString.split('-').map(Number);
+  return createLocalDate(year, month - 1, day);
+}
+
 export function getCalendarMonth(year, monthIndex) {
   const count = getDaysInMonth(year, monthIndex);
   if (count === null) return null;

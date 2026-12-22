@@ -6,6 +6,7 @@ import { Button, Card, Heading, Page } from '../../components/UI';
 import { StatusBadge } from '../../components/TaskCard';
 import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
+import { getTaskErrorMessage } from '../../services/taskFirestore';
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams();
@@ -18,13 +19,17 @@ export default function TaskDetail() {
       text: 'Hapus',
       style: 'destructive',
       onPress: async () => {
-        const deleted = await deleteTask(task.id);
-        if (!deleted) {
-          Alert.alert('Gagal menghapus tugas', 'Tugas belum dihapus. Silakan coba lagi.');
-          return;
-        }
+        try {
+          const deleted = await deleteTask(task.id);
+          if (!deleted) {
+            Alert.alert('Gagal menghapus tugas', 'Tugas tidak ditemukan atau sudah dihapus.');
+            return;
+          }
 
-        router.replace('/(tabs)/tasks');
+          router.replace('/(tabs)/tasks');
+        } catch (error) {
+          Alert.alert('Gagal menghapus tugas', getTaskErrorMessage(error));
+        }
       },
     },
   ]);
@@ -54,6 +59,15 @@ export default function TaskDetail() {
         {item('flag-outline', 'Prioritas', task.priority)}
         {item('checkmark-circle-outline', 'Status', task.status, true)}
       </Card>
+      {task.status === 'In Progress' ? (
+        <Button
+          title="Mulai Fokus Mode"
+          icon="timer-outline"
+          outline
+          onPress={() => router.push({ pathname: '/focus', params: { taskId: task.id } })}
+          style={{ marginBottom: 11 }}
+        />
+      ) : null}
       <Button title="Edit tugas" icon="create-outline" onPress={() => router.push(`/task/edit/${task.id}`)} style={{ marginBottom: 11 }} />
       <Button title="Hapus tugas" icon="trash-outline" outline danger onPress={remove} />
     </Page>

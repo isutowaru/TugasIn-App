@@ -5,9 +5,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Heading, Page } from '../../components/UI';
 import { C } from '../../constants/theme';
 import { useTasks } from '../../context/TaskContext';
+import { getAuthErrorMessage } from '../../services/auth';
 
 export default function Profile() {
-  const { user } = useTasks();
+  const { user, signOut } = useTasks();
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      router.replace('/(auth)/login');
+    } catch (error) {
+      Alert.alert('Tidak bisa keluar', getAuthErrorMessage(error));
+    }
+  };
   const row = (icon, title, onPress) => (
     <Card onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16 }}>
       <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center' }}>
@@ -28,10 +37,10 @@ export default function Profile() {
         <Text style={{ color: C.muted, fontSize: 13, marginTop: 5 }}>{user.email}</Text>
       </Card>
       <Text style={{ color: C.muted, fontSize: 11, fontWeight: '800', letterSpacing: .7, marginBottom: 10, marginLeft: 2 }}>PREFERENSI</Text>
-      {row('create-outline', 'Edit profil', () => Alert.alert('Edit profil', 'Pengaturan profil demo.'))}
-      {row('settings-outline', 'Pengaturan', () => Alert.alert('Pengaturan', 'Pengaturan aplikasi demo.'))}
-      {row('help-circle-outline', 'Bantuan', () => Alert.alert('Bantuan', 'TugasIn membantu mengatur tugas harianmu.'))}
-      <Button title="Keluar" icon="log-out-outline" outline onPress={() => router.replace('/(auth)/login')} style={{ marginTop: 10 }} />
+      {row('create-outline', 'Edit profil', () => router.push('/profile/edit'))}
+      {row('settings-outline', 'Pengaturan', () => router.push('/profile/settings'))}
+      {row('help-circle-outline', 'Bantuan', () => router.push('/profile/help'))}
+      <Button title="Keluar" icon="log-out-outline" outline onPress={() => { void handleSignOut(); }} style={{ marginTop: 10 }} />
     </Page>
   );
 }

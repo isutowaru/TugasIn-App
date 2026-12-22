@@ -4,116 +4,325 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
+import { clearLegacyTasksOnce } from '../services/taskStorage';
 import {
-  addTask as addStoredTask,
-  deleteTask as deleteStoredTask,
-  getTasks,
-  updateTask as updateStoredTask,
-} from '../services/taskStorage';
+  getAuthErrorMessage,
+  signOutCurrentUser,
+  subscribeToAuth,
+  updateUserDisplayName,
+} from '../services/auth';
+import {
+  addUserCategory,
+  addUserTask,
+  deleteUserCategory,
+  deleteUserTask,
+  getTaskErrorMessage,
+  subscribeToUserCategories,
+  subscribeToUserTasks,
+  updateUserTask,
+} from '../services/taskFirestore';
+import { categories as builtInCategories } from '../constants/theme';
+import {
+  getGroupErrorMessage,
+  subscribeToAssignedGroupTasks,
+} from '../services/groupService';
 
 const TaskContext = createContext(null);
 export function TaskProvider({ children }) {
-  const [tasks, setTasks] = useState([]);
-  const [user, setUser] = useState({ name: 'Alya Putri', email: 'alya.putri@email.com' });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const operationQueueRef = useRef(Promise.resolve());
+  const [userTasks, setUserTasks] = useState([]);
+  const [taskOwnerUid, setTaskOwnerUid] = useState(null);
+  const [assignedGroupTasks, setAssignedGroupTasks] = useState([]);
+  const [groupTaskOwnerUid, setGroupTaskOwnerUid] = useState(null);
+  const [userCategories, setUserCategories] = useState([]);
+  const [categoryOwnerUid, setCategoryOwnerUid] = useState(null);
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
+  const [taskLoading, setTaskLoading] = useState(true);
+  const [taskError, setTaskError] = useState(null);
+  const [legacyReady, setLegacyReady] = useState(false);
+  const [legacyError, setLegacyError] = useState(null);
+  const [groupTaskLoadingState, setGroupTaskLoadingState] = useState(true);
+  const [groupTaskErrorState, setGroupTaskErrorState] = useState(null);
+  const [categoryLoadingState, setCategoryLoadingState] = useState(true);
+  const [categoryErrorState, setCategoryErrorState] = useState(null);
 
-  const runTaskOperation = useCallback((operation) => {
-    const queuedOperation = operationQueueRef.current.then(operation);
-    operationQueueRef.current = queuedOperation.catch(() => undefined);
-    return queuedOperation;
-  }, []);
+  useEffect(() => {
+    const unsubscribe = subscribeToAuth(
+      (firebaseUser) => {
+        setUser(firebaseUser ? {
+          uid: firebaseUser.uid,
+          name: firebaseUser.displayName
+            || firebaseUser.email?.split('@')[0]
+            || 'Pengguna',
+          email: firebaseUser.email || '',
+        } : null);
+        setAuthError(null);
+        setAuthLoading(false);
+      },
+      (authStateError) => {
+        setAuthError(getAuthErrorMessage(authStateError));
+        setAuthLoading(false);
+      }
+    );
 
-  const getErrorMessage = useCallback((storageError) => {
-    if (storageError instanceof Error) return storageError.message;
-    return 'Terjadi kesalahan pada penyimpanan tugas.';
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
     let active = true;
 
-    const loadTasks = async () => {
-      setLoading(true);
-      setError(null);
+    clearLegacyTasksOnce().then(() => {
+      if (active) setLegacyReady(true);
+    }).catch((error) => {
+      if (active) setLegacyError(getTaskErrorMessage(error));
+    });
 
-      try {
-        const storedTasks = await runTaskOperation(getTasks);
-        if (active) setTasks(storedTasks);
-      } catch (storageError) {
-        if (active) setError(getErrorMessage(storageError));
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    loadTasks();
     return () => {
       active = false;
     };
-  }, [getErrorMessage, runTaskOperation]);
+  }, []);
 
-  const addTask = useCallback(async (task) => {
-    try {
-      const storedTask = await runTaskOperation(() => addStoredTask(task));
-      setTasks((all) => [storedTask, ...all]);
-      setError(null);
-      return storedTask;
-    } catch (storageError) {
-      setError(getErrorMessage(storageError));
-      return null;
+  useEffect(() => {
+    if (!legacyReady || authLoading) return undefined;
+
+    if (!user?.uid) {
+      setUserTasks([]);
+      setTaskOwnerUid(null);
+      setTaskError(null);
+      setTaskLoading(false);
+      return undefined;
     }
-  }, [getErrorMessage, runTaskOperation]);
 
-  const updateTask = useCallback(async (id, changes) => {
+    let active = true;
+    setUserTasks([]);
+    setTaskOwnerUid(user.uid);
+    setTaskError(null);
+    setTaskLoading(true);
+
+    let unsubscribe;
     try {
-      const updatedTask = await runTaskOperation(
-        () => updateStoredTask(id, changes)
+      unsubscribe = subscribeToUserTasks(
+        user.uid,
+        (tasks) => {
+          if (!active) return;
+          setUserTasks(tasks);
+          setTaskLoading(false);
+          setTaskError(null);
+        },
+        (error) => {
+          if (!active) return;
+          setUserTasks([]);
+          setTaskLoading(false);
+          setTaskError(getTaskErrorMessage(error));
+        }
       );
-
-      if (updatedTask) {
-        setTasks((all) => all.map((task) => (
-          task.id === id ? updatedTask : task
-        )));
-      }
-
-      setError(null);
-      return updatedTask;
-    } catch (storageError) {
-      setError(getErrorMessage(storageError));
-      return null;
+    } catch (error) {
+      setTaskLoading(false);
+      setTaskError(getTaskErrorMessage(error));
     }
-  }, [getErrorMessage, runTaskOperation]);
 
-  const deleteTask = useCallback(async (id) => {
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [authLoading, legacyReady, user?.uid]);
+
+  useEffect(() => {
+    if (authLoading) return undefined;
+
+    if (!user?.uid) {
+      setAssignedGroupTasks([]);
+      setGroupTaskOwnerUid(null);
+      setGroupTaskLoadingState(false);
+      setGroupTaskErrorState(null);
+      return undefined;
+    }
+
+    let active = true;
+    setAssignedGroupTasks([]);
+    setGroupTaskOwnerUid(user.uid);
+    setGroupTaskLoadingState(true);
+    setGroupTaskErrorState(null);
+
+    let unsubscribe;
     try {
-      const deleted = await runTaskOperation(() => deleteStoredTask(id));
-
-      if (deleted) {
-        setTasks((all) => all.filter((task) => task.id !== id));
-      }
-
-      setError(null);
-      return deleted;
-    } catch (storageError) {
-      setError(getErrorMessage(storageError));
-      return false;
+      unsubscribe = subscribeToAssignedGroupTasks(
+        user.uid,
+        (tasks, ready) => {
+          if (!active) return;
+          setAssignedGroupTasks(tasks);
+          setGroupTaskLoadingState(!ready);
+        },
+        (error) => {
+          if (!active) return;
+          setGroupTaskLoadingState(false);
+          setGroupTaskErrorState(getGroupErrorMessage(error));
+        }
+      );
+    } catch (error) {
+      setGroupTaskLoadingState(false);
+      setGroupTaskErrorState(getGroupErrorMessage(error));
     }
-  }, [getErrorMessage, runTaskOperation]);
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [authLoading, user?.uid]);
+
+  useEffect(() => {
+    if (authLoading) return undefined;
+
+    if (!user?.uid) return undefined;
+
+    let active = true;
+    let unsubscribe;
+    Promise.resolve()
+      .then(() => {
+        if (!active) return undefined;
+        unsubscribe = subscribeToUserCategories(
+          user.uid,
+          (nextCategories) => {
+            if (!active) return;
+            setCategoryOwnerUid(user.uid);
+            setUserCategories(nextCategories);
+            setCategoryLoadingState(false);
+            setCategoryErrorState(null);
+          },
+          (error) => {
+            if (!active) return;
+            setCategoryOwnerUid(user.uid);
+            setCategoryLoadingState(false);
+            setCategoryErrorState(getTaskErrorMessage(error));
+          }
+        );
+        return undefined;
+      })
+      .catch((error) => {
+        if (!active) return;
+        setCategoryOwnerUid(user.uid);
+        setCategoryLoadingState(false);
+        setCategoryErrorState(getTaskErrorMessage(error));
+      });
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [authLoading, user?.uid]);
+
+  const addTask = useCallback(
+    (task) => addUserTask(user?.uid, task),
+    [user?.uid]
+  );
+
+  const addCategory = useCallback(
+    (name) => addUserCategory(user?.uid, name),
+    [user?.uid]
+  );
+
+  const updateName = useCallback(async (name) => {
+    const updatedProfile = await updateUserDisplayName(name);
+    setUser((currentUser) => (
+      currentUser?.uid === updatedProfile.uid
+        ? { ...currentUser, name: updatedProfile.displayName }
+        : currentUser
+    ));
+    return updatedProfile.displayName;
+  }, []);
+
+  const removeCategory = useCallback(
+    (name) => deleteUserCategory(user?.uid, name),
+    [user?.uid]
+  );
+
+  const updateTask = useCallback(
+    (id, changes) => updateUserTask(user?.uid, id, changes),
+    [user?.uid]
+  );
+
+  const deleteTask = useCallback(
+    (id) => deleteUserTask(user?.uid, id),
+    [user?.uid]
+  );
+
+  const signOut = useCallback(() => signOutCurrentUser(), []);
+
+  const taskStateMatchesUser = Boolean(user?.uid && taskOwnerUid === user.uid);
+  const tasks = useMemo(
+    () => (taskStateMatchesUser ? userTasks : []),
+    [taskStateMatchesUser, userTasks]
+  );
+  const groupTaskStateMatchesUser = Boolean(user?.uid && groupTaskOwnerUid === user.uid);
+  const groupTasks = useMemo(
+    () => (groupTaskStateMatchesUser ? assignedGroupTasks : []),
+    [groupTaskStateMatchesUser, assignedGroupTasks]
+  );
+  const groupTaskLoading = Boolean(
+    user?.uid && (!groupTaskStateMatchesUser || groupTaskLoadingState)
+  );
+  const groupTaskError = groupTaskStateMatchesUser ? groupTaskErrorState : null;
+  const categoryStateMatchesUser = Boolean(user?.uid && categoryOwnerUid === user.uid);
+  const categories = useMemo(
+    () => [
+      ...builtInCategories,
+      ...(categoryStateMatchesUser ? userCategories : []),
+    ],
+    [categoryStateMatchesUser, userCategories]
+  );
+  const categoryLoading = Boolean(
+    user?.uid && (!categoryStateMatchesUser || categoryLoadingState)
+  );
+  const categoryError = categoryStateMatchesUser ? categoryErrorState : null;
+  const loading = authLoading
+    || (!legacyReady && !legacyError)
+    || Boolean(legacyReady && user?.uid && (!taskStateMatchesUser || taskLoading));
+  const error = legacyError || (taskStateMatchesUser ? taskError : null);
 
   const value = useMemo(() => ({
     tasks,
+    groupTasks,
+    groupTaskLoading,
+    groupTaskError,
+    categories,
+    categoryLoading,
+    categoryError,
     user,
-    setUser,
+    signOut,
+    authLoading,
+    authError,
     addTask,
+    addCategory,
+    removeCategory,
+    updateName,
     updateTask,
     deleteTask,
     loading,
     error,
-  }), [tasks, user, addTask, updateTask, deleteTask, loading, error]);
+  }), [
+    tasks,
+    groupTasks,
+    groupTaskLoading,
+    groupTaskError,
+    categories,
+    categoryLoading,
+    categoryError,
+    user,
+    signOut,
+    authLoading,
+    authError,
+    addTask,
+    addCategory,
+    removeCategory,
+    updateName,
+    updateTask,
+    deleteTask,
+    loading,
+    error,
+  ]);
 
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>;
 }

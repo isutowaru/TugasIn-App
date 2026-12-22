@@ -1,6 +1,8 @@
 # MOD-01 — Local Data Persistence — Tasks
 
-**Status:** Draft — TASK-01 selesai pada aspek evaluasi dan keputusan teknis.
+**Status:** Historical draft — rencana SQLite di bawah telah digantikan oleh Firestore per akun.
+
+> Implementasi aktif menyimpan tugas di `users/{uid}/tasks/{taskId}`. Lihat [`FIREBASE_SETUP.md`](../../../FIREBASE_SETUP.md) untuk setup database dan rules. Status task pada dokumen ini mencatat rencana SQLite sebelumnya dan tidak menggambarkan status implementasi aktif.
 
 | Task ID | GitHub Issue title | Priority | Status |
 |---|---|---|---|

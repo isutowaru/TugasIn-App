@@ -18,20 +18,27 @@ export default function Calendar() {
   const [month, setMonth] = useState(() => { const date = new Date(); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const [selected, setSelected] = useState(() => getLocalDateKey(new Date()));
   const [preferredDay, setPreferredDay] = useState(() => new Date().getDate());
-  const { tasks } = useTasks();
+  const {
+    tasks,
+    groupTasks,
+    groupTaskLoading,
+    groupTaskError,
+    updateTask,
+  } = useTasks();
+  const allTasks = useMemo(() => [...tasks, ...groupTasks], [tasks, groupTasks]);
   const calendarMonth = getCalendarMonth(month.getFullYear(), month.getMonth());
   const days = calendarMonth?.days ?? [];
   const selectedTasks = useMemo(
-    () => tasks.filter((task) => typeof task.deadline === 'string' && task.deadline === selected),
-    [tasks, selected]
+    () => allTasks.filter((task) => typeof task.deadline === 'string' && task.deadline === selected),
+    [allTasks, selected]
   );
   const taskDays = useMemo(
     () => new Set(
-      tasks
+      allTasks
         .map((task) => task.deadline)
         .filter((deadline) => typeof deadline === 'string' && isValidCalendarDate(deadline))
     ),
-    [tasks]
+    [allTasks]
   );
   const shift = (amount) => {
     const target = shiftCalendarMonth(month.getFullYear(), month.getMonth(), amount);
@@ -53,6 +60,18 @@ export default function Calendar() {
   return (
     <Page>
       <Heading title="Kalender" subtitle="Lihat jadwal dan tenggat tugasmu" />
+      {groupTaskLoading ? (
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>
+          Memuat tugas kelompok yang ditugaskan kepadamu...
+        </Text>
+      ) : null}
+      {groupTaskError ? (
+        <Card style={{ borderColor: C.danger }}>
+          <Text style={{ color: C.danger, fontSize: 12, lineHeight: 18 }}>
+            Tugas kelompok tidak dapat dimuat: {groupTaskError}
+          </Text>
+        </Card>
+      ) : null}
       <Card style={{ padding: 17 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
           <Pressable onPress={() => shift(-1)} hitSlop={10} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="chevron-back" size={19} color={C.text} /></Pressable>
@@ -84,7 +103,18 @@ export default function Calendar() {
           <Text style={{ color: C.text, fontSize: 17, fontWeight: '800' }}>Tugas · {selectedLabel}</Text>
           <Text style={{ color: C.muted, fontSize: 12 }}>{selectedTasks.length} tugas</Text>
         </View>
-        {selectedTasks.map((task) => <TaskCard key={task.id} task={task} onPress={() => router.push(`/task/${task.id}`)} compact />)}
+        {selectedTasks.map((task) => (
+          <TaskCard
+            key={task.groupId ? `${task.groupId}-${task.id}` : task.id}
+            task={task}
+            caption={task.groupName ? `Kelompok: ${task.groupName}` : undefined}
+            onPress={() => router.push(task.groupId
+              ? `/group/${task.groupId}/task/${task.id}`
+              : `/task/${task.id}`)}
+            onStatusChange={task.groupId ? undefined : updateTask}
+            compact
+          />
+        ))}
         {selectedTasks.length === 0 ? <EmptyState icon="sunny-outline" title="Hari yang lebih lega" description="Belum ada tugas terjadwal pada tanggal ini." action={<Button title="Tambah tugas" icon="add" onPress={() => router.push('/task/add')} outline style={{ marginTop: 15 }} />} /> : null}
       </View>
     </Page>

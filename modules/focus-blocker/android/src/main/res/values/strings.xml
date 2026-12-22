@@ -1,0 +1,4 @@
+<resources>
+  <string name="focus_blocker_service_label">TugasIn Fokus Mode</string>
+  <string name="focus_blocker_service_description">Mendeteksi nama paket aplikasi yang sedang terbuka untuk menerapkan daftar blokir Fokus Mode. Isi layar tidak dibaca.</string>
+</resources>

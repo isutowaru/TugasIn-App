@@ -1,8 +1,10 @@
 # MOD-01 — Local Data Persistence — Specification
 
-**Status:** Draft — keputusan teknis TASK-01 disetujui tim
+**Status:** Historical draft — keputusan lokal SQLite telah digantikan
 **Referensi:** `PRD.md`  
 **Modul:** `MOD-01`
+
+> **Keputusan terbaru:** Atas persetujuan pengguna, penyimpanan tugas aplikasi kini memakai Firestore pada `users/{uid}/tasks/{taskId}` agar data terpisah per akun dan tersinkronisasi. Data tugas SQLite lama dihapus satu kali saat pembaruan pertama. Rincian setup aktif ada di [`FIREBASE_SETUP.md`](../../../FIREBASE_SETUP.md); bagian di bawah ini mencatat proposal penyimpanan lokal sebelumnya dan bukan spesifikasi implementasi aktif.
 
 ## 1. Tujuan
 Menyimpan data tugas secara persisten pada perangkat agar perubahan tetap tersedia setelah aplikasi ditutup dan dibuka kembali.

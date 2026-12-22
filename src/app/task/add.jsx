@@ -6,12 +6,14 @@ import TaskForm from '../../components/TaskForm';
 import { useTasks } from '../../context/TaskContext';
 
 export default function AddTask() {
-  const { addTask } = useTasks();
+  const { addTask, addCategory, categories } = useTasks();
   return (
     <Page>
       <Heading title="Tambah Tugas" subtitle="Catat hal penting yang perlu diselesaikan" />
       <Card style={{ padding: 18 }}>
         <TaskForm
+          categories={categories}
+          onAddCategory={addCategory}
           submitLabel="Simpan tugas"
           onSubmit={async (task) => {
             const savedTask = await addTask(task);
